@@ -1,6 +1,10 @@
+import { DIAGRAM_PARSERS, detectDslFormat, parseDiagram } from './flowchart/parsers';
+import { serializeDiagram } from './flowchart/serializers';
+import type { TargetDslFormat } from './flowchart/serializers';
+
 import { For, createMemo, createSignal } from 'solid-js';
 import { FlowchartSvg } from './components/FlowchartSvg';
-import { DIAGRAM_PARSERS, detectDslFormat } from './flowchart/parsers';
+//import { DIAGRAM_PARSERS, detectDslFormat } from './flowchart/parsers';
 import { FLOWCHART_SAMPLES } from './flowchart/samples';
 import type { DslFormat } from './flowchart/types';
 
@@ -42,6 +46,26 @@ export default function App() {
   const handleReset = () => {
     setDsl(currentSample().code);
   };
+
+
+  const [copied, setCopied] = createSignal(false);
+
+  const handleConvertFormat = (targetFormat: TargetDslFormat) => {
+    const { diagram } = parseDiagram(dsl(), format());
+    if (diagram.nodes.size === 0) return;
+    const converted = serializeDiagram(diagram, targetFormat);
+    setDsl(converted);
+    if (format() !== 'auto') {
+      setFormat(targetFormat);
+    }
+  };
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(dsl());
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
     <div
       style={{
@@ -132,7 +156,53 @@ export default function App() {
         >
           初期状態に戻す
         </button>
+        <div style={{ display: 'flex', 'align-items': 'center', gap: '6px' }}>
+          <span style={{ 'font-size': '13px', 'font-weight': '600', color: '#334155' }}>
+            形式変換:
+          </span>
+          <For
+            each={[
+              { id: 'flowlite' as const, label: 'FlowLite' },
+              { id: 'flowchartjs' as const, label: 'flowchart.js' },
+              { id: 'json' as const, label: 'JSON' },
+            ]}
+          >
+            {(item) => (
+              <button
+                type="button"
+                onClick={() => handleConvertFormat(item.id)}
+                disabled={detectedFormat() === item.id}
+                style={{
+                  padding: '5px 10px',
+                  'border-radius': '6px',
+                  border: '1px solid #cbd5e1',
+                  background: detectedFormat() === item.id ? '#e2e8f0' : '#ffffff',
+                  color: detectedFormat() === item.id ? '#64748b' : '#0f172a',
+                  cursor: detectedFormat() === item.id ? 'default' : 'pointer',
+                  'font-size': '12px',
+                  'font-weight': '500',
+                }}
+              >
+                → {item.label}
+              </button>
+            )}
+          </For>
 
+          <button
+            type="button"
+            onClick={handleCopy}
+            style={{
+              padding: '5px 10px',
+              'border-radius': '6px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              cursor: 'pointer',
+              'font-size': '12px',
+            }}
+          >
+            {copied() ? 'コピー完了!' : 'コピー'}
+          </button>
+        </div>
         <span style={{ color: '#475569', 'font-size': '13px', width: '100%' }}>
           {currentSample().description}
         </span>
