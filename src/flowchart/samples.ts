@@ -317,8 +317,36 @@ cond(yes)->p1->done
 cond(no)->p2->done
 op1(right)->done`,
 };
+const JSON_ORDER_SAMPLE: FlowchartSample = {
+  id: 'json-order',
+  format: 'json',
+  title: '[JSON] 構造化データによる注文フロー & 経路強調',
+  description: 'nodes / edges 配列で全図形・状態カラー・分岐ラベル・太線強調を指定する JSON 形式です。',
+  code: `{
+  "nodes": [
+    { "id": "st", "kind": "start", "label": "注文受信", "state": "past" },
+    { "id": "stock", "kind": "condition", "label": "在庫あり？" },
+    { "id": "pay", "kind": "condition", "label": "決済成功？" },
+    { "id": "ship", "kind": "operation", "label": "出荷手配", "state": "approved" },
+    { "id": "backorder", "kind": "operation", "label": "入荷待ち登録", "state": "request" },
+    { "id": "cancel", "kind": "operation", "label": "注文キャンセル", "state": "invalid" },
+    { "id": "ed", "kind": "end", "label": "処理終了" }
+  ],
+  "edges": [
+    { "from": "st", "to": "stock", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "stock", "to": "pay", "branch": "yes", "label": "在庫OK", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "stock", "to": "backorder", "branch": "no", "label": "欠品", "side": "right" },
+    { "from": "backorder", "to": "ed" },
+    { "from": "pay", "to": "ship", "branch": "yes", "label": "決済完了", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "pay", "to": "cancel", "branch": "no", "label": "エラー", "side": "right", "style": { "stroke": "#dc2626", "strokeWidth": 3, "strokeDasharray": "6 4" } },
+    { "from": "ship", "to": "ed", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "cancel", "to": "ed" }
+  ]
+}`,
+};
 
 export const FLOWCHART_SAMPLES: readonly FlowchartSample[] = [
+  JSON_ORDER_SAMPLE,
   COMP_FLOWCHART,
   COMP_FLOWLITE,
   FLOWLITE_BASIC,

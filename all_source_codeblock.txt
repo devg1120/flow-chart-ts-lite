@@ -16,6 +16,7 @@
 |  |  |  |--flowchartJs.ts
 |  |  |  |--flowLite.ts
 |  |  |  |--index.ts
+|  |  |  |--jsonDiagram.ts
 |  |  |--samples.ts
 |  |  |--types.ts
 |  |--index.tsx
@@ -66,15 +67,17 @@
 
 import { For, createMemo, createSignal } from 'solid-js';
 import { FlowchartSvg } from './components/FlowchartSvg';
-import { DIAGRAM_PARSERS } from './flowchart/parsers';
+import { DIAGRAM_PARSERS, detectDslFormat } from './flowchart/parsers';
 import { FLOWCHART_SAMPLES } from './flowchart/samples';
 import type { DslFormat } from './flowchart/types';
 
 export default function App() {
   const [format, setFormat] = createSignal<DslFormat>('auto');
-  const [detectedFormat, setDetectedFormat] = createSignal<Exclude<DslFormat, 'auto'>>('flowlite');
   const [selectedId, setSelectedId] = createSignal(FLOWCHART_SAMPLES[0].id);
   const [dsl, setDsl] = createSignal(FLOWCHART_SAMPLES[0].code);
+
+  // createEffect による中継をやめ、dsl から直接派生する createMemo にする
+  const detectedFormat = createMemo(() => detectDslFormat(dsl()));
 
   const currentSample = createMemo(
     () => FLOWCHART_SAMPLES.find((s) => s.id === selectedId()) ?? FLOWCHART_SAMPLES[0]
@@ -106,7 +109,6 @@ export default function App() {
   const handleReset = () => {
     setDsl(currentSample().code);
   };
-
   return (
     <div
       style={{
@@ -239,17 +241,12 @@ export default function App() {
             overflow: 'auto',
           }}
         >
-          <FlowchartSvg
-            code={dsl()}
-            format={format()}
-            onFormatDetected={setDetectedFormat}
-          />
+          <FlowchartSvg code={dsl()} format={format()} />
         </div>
       </div>
     </div>
   );
 }
-
 
 ```
 
@@ -260,9 +257,7 @@ export default function App() {
 
 ```tsx:./src/components/FlowchartSvg.tsx
 
-
-// ファイル先頭の import を以下に更新
-import { For, Show, createEffect, createMemo, createUniqueId } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, createUniqueId } from 'solid-js';
 
 import type { JSX } from '@solidjs/web';
 import { computeFlowchartLayout } from '../flowchart/layout';
@@ -275,17 +270,21 @@ import type {
   Point,
 } from '../flowchart/types';
 
-// FlowchartSvgProps に format と onFormatDetected を追加
+export interface NodeVisualStyle {
+  fill: string;
+  stroke: string;
+  textColor: string;
+  strokeWidth?: number;
+}
+
 export interface FlowchartSvgProps {
   /** DSL テキスト */
   code: string;
   /** DSL フォーマット指定（デフォルト: 'auto' 自動判定） */
   format?: DslFormat;
-  /** 自動判定されたフォーマットを通知するコールバック */
-  onFormatDetected?: (format: Exclude<DslFormat, 'auto'>) => void;
   /** レイアウト計算オプションの上書き */
   layoutOptions?: Partial<LayoutOptions>;
-  /** 状態名（|past, |current 等）ごとのカスタム配色 */
+  /** 状態名（|past, #current 等）ごとのカスタム配色 */
   flowstates?: Record<string, Partial<NodeVisualStyle>>;
   /** 線の基本色 */
   lineColor?: string;
@@ -302,7 +301,6 @@ export interface FlowchartSvgProps {
   /** SVG 要素に付与するクラス名 */
   class?: string;
 }
-
 
 const DEFAULT_BASE_STYLE: Required<NodeVisualStyle> = {
   fill: '#ffffff',
@@ -335,6 +333,7 @@ function resolveNodeStyle(
     strokeWidth: custom?.strokeWidth ?? builtin?.strokeWidth ?? DEFAULT_BASE_STYLE.strokeWidth,
   };
 }
+
 interface NodeShapeProps {
   node: LayoutNode;
   style: Required<NodeVisualStyle>;
@@ -347,165 +346,9 @@ function NodeShape(props: NodeShapeProps): JSX.Element {
   const stroke = () => props.style.stroke;
   const sw = () => props.style.strokeWidth;
 
-  switch (props.node.kind) {
-    case 'start':
-    case 'end': {
-      // ピル型（左右が半円の角丸長方形）
-      const radius = () => Math.min(h() / 2, 24);
-      return (
-        <rect
-          x={0}
-          y={0}
-          width={w()}
-          height={h()}
-          rx={radius()}
-          ry={radius()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-        />
-      );
-    }
-
-    case 'condition': {
-      // ひし形（上・右・下・左の4頂点）
-      const pts = () =>
-        `${w() / 2},0 ${w()},${h() / 2} ${w() / 2},${h()} 0,${h() / 2}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'inputoutput': {
-      // 平行四辺形（右上へ傾いた左右辺）
-      const skew = () => Math.min(18, w() * 0.16);
-      const pts = () =>
-        `${skew()},0 ${w()},0 ${w() - skew()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'input': {
-      // 上辺が右上がりに傾斜した台形（flowchart.js の input 形状）
-      const slant = () => Math.min(12, h() * 0.24);
-      const pts = () =>
-        `0,${slant()} ${w()},0 ${w()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'output': {
-      // 上辺が右下がりに傾斜した台形（flowchart.js の output 形状）
-      const slant = () => Math.min(12, h() * 0.24);
-      const pts = () =>
-        `0,0 ${w()},${slant()} ${w()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'subroutine': {
-      // 左右に内側の縦線が入った二重枠矩形
-      const inset = 10;
-      return (
-        <g>
-          <rect
-            x={0}
-            y={0}
-            width={w()}
-            height={h()}
-            rx={2}
-            ry={2}
-            fill={fill()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={inset}
-            y1={0}
-            x2={inset}
-            y2={h()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={w() - inset}
-            y1={0}
-            x2={w() - inset}
-            y2={h()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-        </g>
-      );
-    }
-
-    case 'parallel': {
-      // 上下に内側の横線が入った並列処理矩形
-      const inset = 7;
-      return (
-        <g>
-          <rect
-            x={0}
-            y={0}
-            width={w()}
-            height={h()}
-            rx={2}
-            ry={2}
-            fill={fill()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={0}
-            y1={inset}
-            x2={w()}
-            y2={inset}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={0}
-            y1={h() - inset}
-            x2={w()}
-            y2={h() - inset}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-        </g>
-      );
-    }
-
-    case 'operation':
-    default: {
-      // 標準の角丸長方形
-      return (
+  return (
+    <Switch
+      fallback={
         <rect
           x={0}
           y={0}
@@ -517,10 +360,115 @@ function NodeShape(props: NodeShapeProps): JSX.Element {
           stroke={stroke()}
           stroke-width={sw()}
         />
-      );
-    }
-  }
+      }
+    >
+      <Match when={props.node.kind === 'start' || props.node.kind === 'end'}>
+        <rect
+          x={0}
+          y={0}
+          width={w()}
+          height={h()}
+          rx={Math.min(h() / 2, 24)}
+          ry={Math.min(h() / 2, 24)}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'condition'}>
+        <polygon
+          points={`${w() / 2},0 ${w()},${h() / 2} ${w() / 2},${h()} 0,${h() / 2}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'inputoutput'}>
+        <polygon
+          points={`${Math.min(18, w() * 0.16)},0 ${w()},0 ${w() - Math.min(18, w() * 0.16)},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'input'}>
+        <polygon
+          points={`0,${Math.min(12, h() * 0.24)} ${w()},0 ${w()},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'output'}>
+        <polygon
+          points={`0,0 ${w()},${Math.min(12, h() * 0.24)} ${w()},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'subroutine'}>
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line x1={10} y1={0} x2={10} y2={h()} stroke={stroke()} stroke-width={sw()} />
+          <line
+            x1={w() - 10}
+            y1={0}
+            x2={w() - 10}
+            y2={h()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      </Match>
+
+      <Match when={props.node.kind === 'parallel'}>
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line x1={0} y1={7} x2={w()} y2={7} stroke={stroke()} stroke-width={sw()} />
+          <line
+            x1={0}
+            y1={h() - 7}
+            x2={w()}
+            y2={h() - 7}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      </Match>
+    </Switch>
+  );
 }
+
 interface MultilineLabelProps {
   text: string;
   width: number;
@@ -621,9 +569,6 @@ function FlowchartNodeItem(props: FlowchartNodeItemProps): JSX.Element {
     </g>
   );
 }
-
-
-
 function pointsToSvgString(points: Point[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
@@ -684,17 +629,9 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
   const fontFamily = () =>
     props.fontFamily ?? 'system-ui, -apple-system, sans-serif';
 
-// 2) FlowchartSvg コンポーネント内の layout メモを純粋な計算にし、createEffect で通知する
-  const parsedResult = createMemo(() =>
-    parseDiagram(props.code, props.format ?? 'auto')
-  );
-
-  createEffect(() => {
-    props.onFormatDetected?.(parsedResult().resolvedFormat);
-  });
-
   const layout = createMemo(() => {
-    return computeFlowchartLayout(parsedResult().diagram, {
+    const { diagram } = parseDiagram(props.code, props.format ?? 'auto');
+    return computeFlowchartLayout(diagram, {
       ...props.layoutOptions,
       fontSize: fontSize(),
       lineHeight: lineHeight(),
@@ -702,7 +639,6 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
     });
   });
 
-  // 使用されている全ストローク色（デフォルト + @> 強調色）を収集してマーカーを生成
   const markerEntries = createMemo(() => {
     const colors = new Set<string>([defaultLineColor()]);
     for (const edge of layout().edges) {
@@ -726,7 +662,6 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
 
   const getMarkerIdForColor = (color: string) =>
     markerIdByColor().get(color) ?? `${baseMarkerId}-0`;
-
   return (
     <svg
       class={props.class}
@@ -738,10 +673,10 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
       style={{ 'max-width': '100%', height: 'auto', display: 'block' }}
     >
       <defs>
-        <For each={markerEntries()}>
+        <For each={markerEntries()} keyed={(entry) => entry.id}>
           {(entry) => (
             <marker
-              id={entry.id}
+              id={entry().id}
               viewBox="0 0 10 10"
               refX="8.5"
               refY="5"
@@ -749,17 +684,17 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={entry.color} />
+              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={entry().color} />
             </marker>
           )}
         </For>
       </defs>
 
       <g class="flowchart-edges">
-        <For each={layout().edges}>
+        <For each={layout().edges} keyed={(edge) => edge.key}>
           {(edge) => (
             <FlowchartEdgeItem
-              edge={edge}
+              edge={edge()}
               getMarkerIdForColor={getMarkerIdForColor}
               defaultLineColor={defaultLineColor()}
               defaultLineWidth={defaultLineWidth()}
@@ -771,10 +706,10 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
       </g>
 
       <g class="flowchart-nodes">
-        <For each={layout().nodes}>
+        <For each={layout().nodes} keyed={(node) => node.id}>
           {(node) => (
             <FlowchartNodeItem
-              node={node}
+              node={node()}
               flowstates={props.flowstates}
               fontSize={fontSize()}
               lineHeight={lineHeight()}
@@ -787,7 +722,6 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
     </svg>
   );
 }
-
 
 ```
 
@@ -2424,16 +2358,41 @@ interface PendingPillNode {
  *   cond -- no:欠品 @right --> back[入荷待ち] #request -> ed
  *   st -> op1 -> cond -> ship -> ed !#16a34a,4
  */
+
+
+
 export function parseFlowLite(source: string): ParsedDiagram {
   const nodes = new Map<string, DiagramNode>();
   const edges: DiagramEdge[] = [];
   const pillNodes: PendingPillNode[] = [];
   const highlightLines: Array<{ chainText: string; style: EdgeHighlightStyle }> = [];
 
-  for (const rawLine of source.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+  // 括弧（{...}, [...], (...)）が閉じられる前の改行を論理行として結合する
+  const logicalLines: string[] = [];
+  let openBrackets = 0;
 
+  for (const rawLine of source.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (openBrackets === 0 && (trimmed.startsWith('#') || trimmed.startsWith('//'))) {
+      continue;
+    }
+
+    if (openBrackets > 0 && logicalLines.length > 0) {
+      logicalLines[logicalLines.length - 1] += '\n' + trimmed;
+    } else {
+      logicalLines.push(trimmed);
+    }
+
+    for (const ch of trimmed) {
+      if (ch === '{' || ch === '[' || ch === '(') openBrackets++;
+      else if (ch === '}' || ch === ']' || ch === ')') {
+        openBrackets = Math.max(0, openBrackets - 1);
+      }
+    }
+  }
+
+  for (const line of logicalLines) {
     // 末尾のパス強調指定（例: "a -> b -> c !red,4,dashed"）を抽出
     const { bodyLine, highlightStyle } = extractTrailingHighlight(line);
     if (!bodyLine) continue;
@@ -2814,8 +2773,10 @@ export const flowLiteParser: DiagramParser = {
 import type { DiagramParser, DslFormat, ParsedDiagram } from '../types';
 import { flowchartJsParser } from './flowchartJs';
 import { flowLiteParser } from './flowLite';
+import { jsonDiagramParser } from './jsonDiagram';
 
 export const DIAGRAM_PARSERS: readonly DiagramParser[] = [
+  jsonDiagramParser,
   flowLiteParser,
   flowchartJsParser,
 ];
@@ -2855,6 +2816,279 @@ export function parseDiagram(
 
 
 ##############################################
+### ./src/flowchart/parsers/jsonDiagram.ts 
+##############################################
+
+```ts:./src/flowchart/parsers/jsonDiagram.ts
+
+import type {
+  DiagramEdge,
+  DiagramNode,
+  DiagramParser,
+  EdgeHighlightStyle,
+  ParsedDiagram,
+  PortSide,
+  SymbolKind,
+} from '../types';
+
+export interface JsonNodeInput {
+  id: string;
+  kind?: string;
+  type?: string;
+  label?: string;
+  text?: string;
+  state?: string;
+  href?: string;
+  url?: string;
+  target?: string;
+}
+
+export interface JsonEdgeStyleInput {
+  stroke?: string;
+  color?: string;
+  strokeWidth?: number | string;
+  'stroke-width'?: number | string;
+  strokeDasharray?: string;
+  'stroke-dasharray'?: string;
+}
+
+export interface JsonEdgeInput {
+  from: string;
+  to: string;
+  branch?: string;
+  label?: string;
+  customText?: string;
+  side?: string;
+  style?: JsonEdgeStyleInput;
+}
+
+export interface JsonDiagramInput {
+  nodes?: unknown[];
+  edges?: unknown[];
+}
+
+const VALID_KINDS: ReadonlySet<string> = new Set<SymbolKind>([
+  'start',
+  'end',
+  'operation',
+  'inputoutput',
+  'input',
+  'output',
+  'subroutine',
+  'condition',
+  'parallel',
+]);
+
+const VALID_SIDES: ReadonlySet<string> = new Set<PortSide>([
+  'top',
+  'bottom',
+  'left',
+  'right',
+]);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeNode(raw: unknown): DiagramNode | null {
+  if (!isRecord(raw)) return null;
+
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!id) return null;
+
+  const rawKind =
+    typeof raw.kind === 'string'
+      ? raw.kind.trim()
+      : typeof raw.type === 'string'
+        ? raw.type.trim()
+        : 'operation';
+
+  const kind: SymbolKind = VALID_KINDS.has(rawKind)
+    ? (rawKind as SymbolKind)
+    : 'operation';
+
+  const rawLabel =
+    typeof raw.label === 'string'
+      ? raw.label
+      : typeof raw.text === 'string'
+        ? raw.text
+        : '';
+
+  const defaultLabel =
+    kind === 'start' ? 'Start' : kind === 'end' ? 'End' : id;
+  const label = rawLabel.replace(/\\n/g, '\n').trim() || defaultLabel;
+
+  const state =
+    typeof raw.state === 'string' && raw.state.trim()
+      ? raw.state.trim()
+      : undefined;
+
+  const rawHref =
+    typeof raw.href === 'string'
+      ? raw.href.trim()
+      : typeof raw.url === 'string'
+        ? raw.url.trim()
+        : '';
+
+  let href = rawHref || undefined;
+  let target =
+    typeof raw.target === 'string' && raw.target.trim()
+      ? raw.target.trim()
+      : undefined;
+
+  if (href?.endsWith('[blank]')) {
+    href = href.slice(0, -'[blank]'.length).trim() || undefined;
+    target = target ?? '_blank';
+  }
+
+  return {
+    id,
+    kind,
+    label,
+    state,
+    href,
+    target,
+  };
+}
+
+function normalizeEdgeStyle(raw: unknown): EdgeHighlightStyle | undefined {
+  if (!isRecord(raw)) return undefined;
+
+  const style: EdgeHighlightStyle = {};
+
+  const stroke =
+    typeof raw.stroke === 'string'
+      ? raw.stroke.trim()
+      : typeof raw.color === 'string'
+        ? raw.color.trim()
+        : '';
+  if (stroke) {
+    style.stroke = stroke;
+  }
+
+  const rawWidth = raw.strokeWidth ?? raw['stroke-width'];
+  if (typeof rawWidth === 'number' && !Number.isNaN(rawWidth)) {
+    style.strokeWidth = rawWidth;
+  } else if (typeof rawWidth === 'string' && rawWidth.trim() !== '') {
+    const parsed = Number(rawWidth);
+    if (!Number.isNaN(parsed)) {
+      style.strokeWidth = parsed;
+    }
+  }
+
+  const rawDash = raw.strokeDasharray ?? raw['stroke-dasharray'];
+  if (typeof rawDash === 'string' && rawDash.trim()) {
+    style.strokeDasharray = rawDash.trim();
+  }
+
+  return Object.keys(style).length > 0 ? style : undefined;
+}
+function normalizeEdge(raw: unknown): DiagramEdge | null {
+  if (!isRecord(raw)) return null;
+
+  const from = typeof raw.from === 'string' ? raw.from.trim() : '';
+  const to = typeof raw.to === 'string' ? raw.to.trim() : '';
+  if (!from || !to) return null;
+
+  const branch =
+    typeof raw.branch === 'string' && raw.branch.trim()
+      ? raw.branch.trim()
+      : undefined;
+
+  const rawCustom =
+    typeof raw.customText === 'string'
+      ? raw.customText
+      : typeof raw.label === 'string'
+        ? raw.label
+        : '';
+  const customText = rawCustom.trim() || undefined;
+
+  const rawSide = typeof raw.side === 'string' ? raw.side.trim().toLowerCase() : '';
+  const side: PortSide | undefined = VALID_SIDES.has(rawSide)
+    ? (rawSide as PortSide)
+    : undefined;
+
+  const style = normalizeEdgeStyle(raw.style);
+
+  return {
+    from,
+    to,
+    branch,
+    customText,
+    side,
+    style,
+  };
+}
+
+export function parseJsonDiagram(source: string): ParsedDiagram {
+  const nodes = new Map<string, DiagramNode>();
+  const edges: DiagramEdge[] = [];
+
+  const trimmed = source.trim();
+  if (!trimmed) {
+    return { nodes, edges };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { nodes, edges };
+  }
+
+  if (!isRecord(parsed)) {
+    return { nodes, edges };
+  }
+
+  if (Array.isArray(parsed.nodes)) {
+    for (const item of parsed.nodes) {
+      const node = normalizeNode(item);
+      if (node) {
+        nodes.set(node.id, node);
+      }
+    }
+  }
+
+  if (Array.isArray(parsed.edges)) {
+    for (const item of parsed.edges) {
+      const edge = normalizeEdge(item);
+      if (!edge) continue;
+
+      if (!nodes.has(edge.from)) {
+        nodes.set(edge.from, {
+          id: edge.from,
+          kind: 'operation',
+          label: edge.from,
+        });
+      }
+      if (!nodes.has(edge.to)) {
+        nodes.set(edge.to, {
+          id: edge.to,
+          kind: 'operation',
+          label: edge.to,
+        });
+      }
+
+      edges.push(edge);
+    }
+  }
+
+  return { nodes, edges };
+}
+export const jsonDiagramParser: DiagramParser = {
+  id: 'json',
+  name: 'JSON 形式（構造化データ）',
+  description: '{ "nodes": [...], "edges": [...] } の JSON 配列からフローチャートを生成します',
+  detect(source: string): boolean {
+    const trimmed = source.trim();
+    return trimmed.startsWith('{') && trimmed.endsWith('}');
+  },
+  parse: parseJsonDiagram,
+};
+
+```
+
+
+##############################################
 ### ./src/flowchart/samples.ts 
 ##############################################
 
@@ -2869,6 +3103,51 @@ export interface FlowchartSample {
   description: string;
   code: string;
 }
+
+const COMP_FLOWLITE: FlowchartSample = {
+  id: 'comp1',
+  format: 'flowlite',
+  title: '[FlowLite] 同一フローの書き比べサンプル',
+  description: '括弧で形を指定しながら1行で繋げられます。([開始]) と ([終了]) は自動判別されます。',
+  code: `
+st([注文受信]) #past -> stock{在庫あり？}
+
+stock -- yes:在庫OK --> pay{決済成功？}
+stock -- no:欠品 @right --> backorder[入荷待ち登録] #request -> ed([処理終了])
+
+pay -- yes:決済完了 --> ship[出荷手配] #approved -> ed
+pay -- no:エラー @right --> cancel[注文キャンセル] #invalid -> ed
+
+st -> stock -> pay -> ship -> ed !#16a34a,4
+pay -- no --> cancel !#dc2626,3,dashed
+  `,
+};
+
+const COMP_FLOWCHART: FlowchartSample = {
+  id: 'comp2',
+  format: 'flowchartjs',
+  title: '[Flowchartjs] 同一フローの書き比べサンプル',
+  description: '括弧で形を指定しながら1行で繋げられます。([開始]) と ([終了]) は自動判別されます。',
+  code: `
+st=>start: 注文受信|past
+stock=>condition: 在庫あり？
+pay=>condition: 決済成功？
+ship=>operation: 出荷手配|approved
+backorder=>operation: 入荷待ち登録|request
+cancel=>operation: 注文キャンセル|invalid
+ed=>end: 処理終了
+
+st->stock
+stock(yes@在庫OK)->pay
+stock(no@欠品, right)->backorder->ed
+pay(yes@決済完了)->ship->ed
+pay(no@エラー, right)->cancel->ed
+
+st@>stock({"stroke":"#16a34a","stroke-width":4})@>pay({"stroke":"#16a34a","stroke-width":4})@>ship({"stroke":"#16a34a","stroke-width":4})@>ed({"stroke":"#16a34a","stroke-width":4})
+pay(no)@>cancel({"stroke":"#dc2626","stroke-width":3,"stroke-dasharray":"6 4"})
+  `,
+};
+
 
 const FLOWLITE_BASIC: FlowchartSample = {
   id: 'fl-basic',
@@ -2911,6 +3190,75 @@ para -- path1 @bottom --> out
 para -- path2 @right --> op`,
 };
 
+const FLOWLITE_SAMPLE1: FlowchartSample = {
+  id: 'fl-shapes1',
+  format: 'flowlite',
+  title: '[FlowLite] SAMPLE1',
+  description: 'FLOWLITE SAMPLE1',
+  code: `
+st([Start]) #past @http://google.com[blank] -> op1[My Operation] #past -- @right --> cond{Yes\nor No?} #approved @http://google.com
+
+cond -- yes @right --> c2{Good idea} #rejected
+cond -- no --> sub1[[My Subroutine]] #invalid -- @left --> op1
+
+c2 -- yes --> io[/catch something.../] #future -> e([End]) #future @http://google.com
+c2 -- no --> op2[Stuff] #current -> e
+
+
+`,
+};
+const FLOWLITE_SAMPLE1a: FlowchartSample = {
+  id: 'fl-shapes1a',
+  format: 'flowlite',
+  title: '[FlowLite] SAMPLE1a',
+  description: 'FLOWLITE SAMPLE1a',
+  code: `
+st([申請受付]) #past -> rev[内容審査] #current -> cond{承認条件を満たすか？}
+
+cond -- yes --> app[承認通知を送信] #approved -> ed([完了]) #future
+cond -- no @right --> rej[却下理由を記録] #rejected -> ed
+rev -- @left --> err[書類不備アラート] #invalid
+
+
+`,
+};
+
+const FLOWLITE_SAMPLE2: FlowchartSample = {
+  id: 'fl-shapes2',
+  format: 'flowlite',
+  title: '[FlowLite] SAMPLE2',
+  description: 'FLOWLITE SAMPLE2',
+  code: `
+st([Start]) @http://google.com[blank] -> op1[My Operation] -> cond{Yes
+or No?} @http://google.com
+
+cond -- yes --> io[/catch something.../] -> e([End]) @http://google.com
+cond -- no --> para[=parallel tasks=]
+
+para -- path1 @bottom --> sub1[[My Subroutine]] -- @right --> op1
+para -- path2 @top --> op1
+para -- path3 @right --> in[/some in\] -> out[\some out/] -> e
+
+
+`,
+};
+const FLOWLITE_SAMPLE3: FlowchartSample = {
+  id: 'fl-shapes3',
+  format: 'flowlite',
+  title: '[FlowLite] SAMPLE3',
+  description: 'FLOWLITE SAMPLE3',
+  code: `
+st([Need something to be translated!]) @https://www.localistars.com[blank] -> cond{Are you a client
+or a translator?}
+
+cond -- no:client --> subc[[Why should you choose a localistar?]] @https://www.localistars.com/for-clients.html -> op[Check out how it works!] @https://www.localistars.com/how-it-works.html
+cond -- yes:translator --> subt[[Why should you become a localistar?]] @https://www.localistars.com/for-translators.html -> op
+
+op -> io[/Work together with your partner!/] @https://www.localistars.app/login -> e([Be happy!]) @https://youtu.be/e6Ede8hdU8c
+
+
+`,
+};
 const ORIGINAL_1: FlowchartSample = {
   id: 'original_1',
   format: 'flowchartjs',
@@ -2977,13 +3325,141 @@ cond(yes@translator)->subt->op
 op->io->e`,
 };
 
+const SAMPLE_BASIC: FlowchartSample = {
+  id: 'basic',
+  title: '1. 基本フローと条件分岐ループ',
+  description: '開始・処理・条件分岐（yes / no）・戻りループを含む最小構成です。',
+  code: `begin=>start: Begin|past
+step1=>operation: Load Data|current
+check=>condition: Valid?
+done=>end: Finish
+
+begin->step1->check
+check(yes)->done
+check(no)->step1`,
+};
+
+const SAMPLE_FLOWSTATES: FlowchartSample = {
+  id: 'flowstates',
+  title: '2. 状態別カラーリング（flowstate）',
+  description: '|past / |current / |approved / |rejected / |invalid の組み込みテーマを確認できます。',
+  code: `st=>start: 申請受付|past
+rev=>operation: 内容審査|current
+cond=>condition: 承認条件を満たすか？
+app=>operation: 承認通知を送信|approved
+rej=>operation: 却下理由を記録|rejected
+err=>operation: 書類不備アラート|invalid
+ed=>end: 完了|future
+
+st->rev->cond
+cond(yes)->app->ed
+cond(no, right)->rej->ed
+rev(left)->err`,
+};
+const SAMPLE_ALL_SHAPES: FlowchartSample = {
+  id: 'all-shapes',
+  title: '3. 全9種類のノード図形 & 並列分岐',
+  description: 'start / end / operation / inputoutput / input / output / subroutine / condition / parallel を網羅しています。',
+  code: `st=>start: Start
+inp=>input: ユーザー入力
+io=>inputoutput: API リクエスト
+op=>operation: データ整形
+sub=>subroutine: 共通バリデーション
+cond=>condition: 正常終了？
+para=>parallel: 並列ジョブ実行
+out=>output: レポート出力
+ed=>end: End
+
+st->inp->io->op->sub->cond
+cond(yes)->para
+cond(no, right)->out->ed
+para(path1, bottom)->out
+para(path2, right)->op`,
+};
+const SAMPLE_HIGHLIGHT_PATHS: FlowchartSample = {
+  id: 'highlight-paths',
+  title: '4. @> パス強調 & カスタム分岐ラベル',
+  description: '特定の経路を太線・色付き・破線で強調し、yes@ラベル名 で分岐テキストをカスタマイズします。',
+  code: `st=>start: 注文受信|past
+stock=>condition: 在庫あり？
+pay=>condition: 決済成功？
+ship=>operation: 出荷手配|approved
+backorder=>operation: 入荷待ち登録|request
+cancel=>operation: 注文キャンセル|invalid
+ed=>end: 処理終了
+
+st->stock
+stock(yes@在庫OK)->pay
+stock(no@欠品, right)->backorder->ed
+pay(yes@決済完了)->ship->ed
+pay(no@エラー, right)->cancel->ed
+
+st@>stock({"stroke":"#16a34a","stroke-width":4})@>pay({"stroke":"#16a34a","stroke-width":4})@>ship({"stroke":"#16a34a","stroke-width":4})@>ed({"stroke":"#16a34a","stroke-width":4})
+pay(no)@>cancel({"stroke":"#dc2626","stroke-width":3,"stroke-dasharray":"6 4"})`,
+};
+const SAMPLE_MULTI_PORT_AND_LINKS: FlowchartSample = {
+  id: 'multi-port-links',
+  title: '5. 複数エッジ集中（ポート分散）& 外部リンク',
+  description: '同一辺に複数本の矢印が集中しても自動オフセットで重なりを防ぎます。ノードクリックでリンク遷移も可能です。',
+  code: `st=>start: Start:>https://solidjs.com[blank]
+op1=>operation: 前処理
+cond=>condition: 分岐判定
+p1=>operation: ルートA
+p2=>operation: ルートB
+done=>end: 集約完了:>https://vite.dev[blank]
+
+st->op1->cond
+cond(yes)->p1->done
+cond(no)->p2->done
+op1(right)->done`,
+};
+const JSON_ORDER_SAMPLE: FlowchartSample = {
+  id: 'json-order',
+  format: 'json',
+  title: '[JSON] 構造化データによる注文フロー & 経路強調',
+  description: 'nodes / edges 配列で全図形・状態カラー・分岐ラベル・太線強調を指定する JSON 形式です。',
+  code: `{
+  "nodes": [
+    { "id": "st", "kind": "start", "label": "注文受信", "state": "past" },
+    { "id": "stock", "kind": "condition", "label": "在庫あり？" },
+    { "id": "pay", "kind": "condition", "label": "決済成功？" },
+    { "id": "ship", "kind": "operation", "label": "出荷手配", "state": "approved" },
+    { "id": "backorder", "kind": "operation", "label": "入荷待ち登録", "state": "request" },
+    { "id": "cancel", "kind": "operation", "label": "注文キャンセル", "state": "invalid" },
+    { "id": "ed", "kind": "end", "label": "処理終了" }
+  ],
+  "edges": [
+    { "from": "st", "to": "stock", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "stock", "to": "pay", "branch": "yes", "label": "在庫OK", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "stock", "to": "backorder", "branch": "no", "label": "欠品", "side": "right" },
+    { "from": "backorder", "to": "ed" },
+    { "from": "pay", "to": "ship", "branch": "yes", "label": "決済完了", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "pay", "to": "cancel", "branch": "no", "label": "エラー", "side": "right", "style": { "stroke": "#dc2626", "strokeWidth": 3, "strokeDasharray": "6 4" } },
+    { "from": "ship", "to": "ed", "style": { "stroke": "#16a34a", "strokeWidth": 4 } },
+    { "from": "cancel", "to": "ed" }
+  ]
+}`,
+};
+
 export const FLOWCHART_SAMPLES: readonly FlowchartSample[] = [
+  JSON_ORDER_SAMPLE,
+  COMP_FLOWCHART,
+  COMP_FLOWLITE,
   FLOWLITE_BASIC,
   FLOWLITE_ORDER_HIGHLIGHT,
   FLOWLITE_ALL_SHAPES,
+  FLOWLITE_SAMPLE1,
+  FLOWLITE_SAMPLE1a,
+  FLOWLITE_SAMPLE2,
+  FLOWLITE_SAMPLE3,
   ORIGINAL_1,
   ORIGINAL_2,
   ORIGINAL_3,
+  SAMPLE_BASIC,
+  SAMPLE_FLOWSTATES,
+  SAMPLE_ALL_SHAPES,
+  SAMPLE_HIGHLIGHT_PATHS,
+  SAMPLE_MULTI_PORT_AND_LINKS,
 ];
 
 ```
@@ -3042,7 +3518,8 @@ export interface ParsedDiagram {
   edges: DiagramEdge[];
 }
 
-export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs';
+//export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs';
+export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs' | 'json';
 
 export interface DiagramParser {
   readonly id: Exclude<DslFormat, 'auto'>;

@@ -45,7 +45,8 @@ export interface ParsedDiagram {
   edges: DiagramEdge[];
 }
 
-export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs';
+//export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs';
+export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs' | 'json';
 
 export interface DiagramParser {
   readonly id: Exclude<DslFormat, 'auto'>;

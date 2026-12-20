@@ -1,8 +1,10 @@
 import type { DiagramParser, DslFormat, ParsedDiagram } from '../types';
 import { flowchartJsParser } from './flowchartJs';
 import { flowLiteParser } from './flowLite';
+import { jsonDiagramParser } from './jsonDiagram';
 
 export const DIAGRAM_PARSERS: readonly DiagramParser[] = [
+  jsonDiagramParser,
   flowLiteParser,
   flowchartJsParser,
 ];
