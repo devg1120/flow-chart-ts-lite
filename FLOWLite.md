@@ -150,3 +150,100 @@ pay -- no:エラー @right --> cancel[注文キャンセル] #invalid -> ed
 st -> stock -> pay -> ship -> ed !#16a34a,4
 pay -- no --> cancel !#dc2626,3,dashed
 ```
+
+
+
+---
+
+# `flowchart.js` 標準構文 と `FlowLite` 構文の比較ガイド
+
+`flow-chart-ts` では、従来の `flowchart.js` 互換構文と、より直感的に記述できる独自構文 **FlowLite** の両方をサポートしています（自動判定対応）。
+
+---
+
+## 1. 設計思想と主な特徴の違い
+
+| 比較項目 | `flowchart.js` 標準構文 | `FlowLite` 構文（新提案DSL） |
+| :--- | :--- | :--- |
+| **基本スタイル** | **宣言と接続の分離型**<br>前半で全ノードの型を宣言（`=>`）し、後半で接続（`->`）を書く | **インライン記述型**<br>ノードの形を括弧で表しながら、その場で矢印（`->` / `-->`）で繋げて書く |
+| **図形の指定方法** | キーワード文字列で指定<br>（`operation`, `condition`, `subroutine` 等） | **括弧の見た目**で直感的に指定<br>（`[処理]`, `{判定}`, `[[サブルーチン]]` 等） |
+| **記述量・可読性** | ノード数が増えると宣言部と接続部を行き来する必要がある | **約半分〜3分の2の行数**で上から下へストーリー通りに読める |
+| **ノードの再利用** | 定義済みの ID を接続部で何度でも参照可能 | 1回目に括弧付きで定義し、2回目以降は **ID のみ** で参照可能 |
+| **状態テーマ指定** | ラベル末尾にパイプ区切りで記述<br>（例: `op1=>operation: 処理\|current`） | ノードの後ろにハッシュタグ形式で記述<br>（例: `op1[処理] #current`） |
+| **ハイパーリンク** | `:>` 記号で指定<br>（例: `: >https://example.com[blank]`） | `@` 記号で指定<br>（例: `@https://example.com[blank]`） |
+| **分岐・方向指定** | 出発ノードの後ろに括弧で記述<br>（例: `cond(yes@OK, right)->next`） | 矢印の途中に `-- ... -->` で記述<br>（例: `cond -- yes:OK @right --> next`） |
+| **パス強調スタイル** | `@>` チェーンと JSON 文字列で指定<br>（例: `a@>b({"stroke":"red","stroke-width":4})`） | 行末に `!` とカンマ区切りパラメータで指定<br>（例: `a -> b !red,4`） |
+| **得意な用途** | ・既存 `flowchart.js` 資産のそのままの移行<br>・ノード一覧を冒頭にまとめて管理したい場合 | ・新規フローチャートの素早い作成・手書き編集<br>・Mermaid に近い感覚で直感的に書きたい場合 |
+
+---
+
+## 2. 構文対照表（チートシート）
+
+### ① 図形（ノード種別）の書き方
+
+| 図形種別 | `flowchart.js` 標準構文 | `FlowLite` 構文 |
+| :--- | :--- | :--- |
+| **開始（ピル型）** | `st=>start: 開始` | `st([開始])` |
+| **終了（ピル型）** | `ed=>end: 終了` | `ed([終了])` *(※終端ノードなら自動判定)* |
+| **通常処理（矩形）** | `op=>operation: 処理` | `op[処理]` |
+| **条件分岐（ひし形）** | `cond=>condition: 判定？` | `cond{判定？}` |
+| **入出力（平行四辺形）** | `io=>inputoutput: 入出力` | `io[/入出力/]` |
+| **入力（右上がり台形）** | `inp=>input: 入力` | `inp[/入力\]` |
+| **出力（右下がり台形）** | `out=>output: 出力` | `out[\出力/]` |
+| **サブルーチン（二重枠）** | `sub=>subroutine: 共通処理` | `sub[[共通処理]]` |
+| **並列処理（上下二重線）** | `para=>parallel: 並列ジョブ` | `para[=並列ジョブ=]` |
+
+### ② 修飾子・接続・スタイル強調の書き方
+
+| 機能 | `flowchart.js` 標準構文 | `FlowLite` 構文 |
+| :--- | :--- | :--- |
+| **状態カラー** | `op=>operation: 審査\|current` | `op[審査] #current` |
+| **外部リンク（新規タブ）** | `st=>start: Top:>https://example.com[blank]` | `st([Top]) @https://example.com[blank]` |
+| **基本接続** | `st->op->ed` | `st([Start]) -> op[Step] -> ed([End])` |
+| **条件分岐（yes / no）** | `cond(yes)->op1`<br>`cond(no)->op2` | `cond -- yes --> op1`<br>`cond -- no --> op2` |
+| **カスタム分岐ラベル** | `cond(yes@在庫あり)->pay` | `cond -- yes:在庫あり --> pay` |
+| **ポート方向指定** | `cond(no, right)->err`<br>`sub(left)->op1` | `cond -- no @right --> err`<br>`sub -- @left --> op1` |
+| **パス強調（色・太さ・破線）** | `a@>b({"stroke":"#dc2626","stroke-width":3,"stroke-dasharray":"6 4"})` | `a -> b !#dc2626,3,dashed` |
+
+---
+
+## 3. 同一フローの書き比べサンプル
+
+まったく同じ業務フロー（注文受付〜在庫・決済判定〜パス強調）を両方の構文で記述した例です。
+
+### `flowchart.js` 標準構文での記述（15行）
+```text
+st=>start: 注文受信|past
+stock=>condition: 在庫あり？
+pay=>condition: 決済成功？
+ship=>operation: 出荷手配|approved
+backorder=>operation: 入荷待ち登録|request
+cancel=>operation: 注文キャンセル|invalid
+ed=>end: 処理終了
+
+st->stock
+stock(yes@在庫OK)->pay
+stock(no@欠品, right)->backorder->ed
+pay(yes@決済完了)->ship->ed
+pay(no@エラー, right)->cancel->ed
+
+st@>stock({"stroke":"#16a34a","stroke-width":4})@>pay({"stroke":"#16a34a","stroke-width":4})@>ship({"stroke":"#16a34a","stroke-width":4})@>ed({"stroke":"#16a34a","stroke-width":4})
+pay(no)@>cancel({"stroke":"#dc2626","stroke-width":3,"stroke-dasharray":"6 4"})
+```
+
+### `FlowLite` 構文での記述（8行）
+```text
+st([注文受信]) #past -> stock{在庫あり？}
+
+stock -- yes:在庫OK --> pay{決済成功？}
+stock -- no:欠品 @right --> backorder[入荷待ち登録] #request -> ed([処理終了])
+
+pay -- yes:決済完了 --> ship[出荷手配] #approved -> ed
+pay -- no:エラー @right --> cancel[注文キャンセル] #invalid -> ed
+
+st -> stock -> pay -> ship -> ed !#16a34a,4
+pay -- no --> cancel !#dc2626,3,dashed
+```
+
+
+
