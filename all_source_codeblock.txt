@@ -1,0 +1,3210 @@
+### Directory Tree 
+
+```
+
+.
+|--package.json
+|--public
+|--src
+|  |--App.tsx
+|  |--assets
+|  |--components
+|  |  |--FlowchartSvg.tsx
+|  |--flowchart
+|  |  |--layout.ts
+|  |  |--parsers
+|  |  |  |--flowchartJs.ts
+|  |  |  |--flowLite.ts
+|  |  |  |--index.ts
+|  |  |--samples.ts
+|  |  |--types.ts
+|  |--index.tsx
+|--tsconfig.app.json
+|--tsconfig.json
+|--tsconfig.node.json
+|--vite.config.ts
+
+```
+
+
+##############################################
+### ./package.json 
+##############################################
+
+```json:./package.json
+
+{
+  "name": "flow-chart-ts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 3000",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/node": "^26.6.12",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.3"
+  }
+}
+
+```
+
+
+##############################################
+### ./src/App.tsx 
+##############################################
+
+```tsx:./src/App.tsx
+
+import { For, createMemo, createSignal } from 'solid-js';
+import { FlowchartSvg } from './components/FlowchartSvg';
+import { DIAGRAM_PARSERS } from './flowchart/parsers';
+import { FLOWCHART_SAMPLES } from './flowchart/samples';
+import type { DslFormat } from './flowchart/types';
+
+export default function App() {
+  const [format, setFormat] = createSignal<DslFormat>('auto');
+  const [detectedFormat, setDetectedFormat] = createSignal<Exclude<DslFormat, 'auto'>>('flowlite');
+  const [selectedId, setSelectedId] = createSignal(FLOWCHART_SAMPLES[0].id);
+  const [dsl, setDsl] = createSignal(FLOWCHART_SAMPLES[0].code);
+
+  const currentSample = createMemo(
+    () => FLOWCHART_SAMPLES.find((s) => s.id === selectedId()) ?? FLOWCHART_SAMPLES[0]
+  );
+
+  const activeParserMeta = createMemo(() => {
+    const id = format() === 'auto' ? detectedFormat() : format();
+    return DIAGRAM_PARSERS.find((p) => p.id === id) ?? DIAGRAM_PARSERS[0];
+  });
+
+  const handleSelectSample = (nextId: string) => {
+    const found = FLOWCHART_SAMPLES.find((s) => s.id === nextId);
+    if (!found) return;
+    setSelectedId(found.id);
+    setDsl(found.code);
+  };
+
+  const handleFormatChange = (nextFormat: DslFormat) => {
+    setFormat(nextFormat);
+    if (nextFormat !== 'auto' && currentSample().format !== nextFormat) {
+      const firstMatch = FLOWCHART_SAMPLES.find((s) => s.format === nextFormat);
+      if (firstMatch) {
+        setSelectedId(firstMatch.id);
+        setDsl(firstMatch.code);
+      }
+    }
+  };
+
+  const handleReset = () => {
+    setDsl(currentSample().code);
+  };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        'flex-direction': 'column',
+        gap: '12px',
+        padding: '16px',
+        'max-width': '1400px',
+        margin: '0 auto',
+      }}
+    >
+      {/* ヘッダー・DSLモード＆サンプルセレクタ */}
+      <div
+        style={{
+          display: 'flex',
+          'flex-wrap': 'wrap',
+          'align-items': 'center',
+          gap: '12px',
+          padding: '10px 14px',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          'border-radius': '8px',
+        }}
+      >
+        <label style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'font-weight': '600' }}>
+          <span>構文:</span>
+          <select
+            value={format()}
+            onChange={(e) => handleFormatChange(e.currentTarget.value as DslFormat)}
+            style={{
+              padding: '6px 10px',
+              'border-radius': '6px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              'font-size': '13px',
+            }}
+          >
+            <option value="auto">自動判定 (Auto)</option>
+            <For each={DIAGRAM_PARSERS}>
+              {(parser) => <option value={parser.id}>{parser.name}</option>}
+            </For>
+          </select>
+        </label>
+
+        <span
+          style={{
+            padding: '3px 8px',
+            'border-radius': '999px',
+            background: detectedFormat() === 'flowlite' ? '#dbeafe' : '#e2e8f0',
+            color: detectedFormat() === 'flowlite' ? '#1e40af' : '#334155',
+            'font-size': '12px',
+            'font-weight': '600',
+          }}
+        >
+          適用中: {activeParserMeta().name}
+        </span>
+
+        <label style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'font-weight': '600' }}>
+          <span>サンプル:</span>
+          <select
+            value={selectedId()}
+            onChange={(e) => handleSelectSample(e.currentTarget.value)}
+            style={{
+              padding: '6px 10px',
+              'border-radius': '6px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              'font-size': '13px',
+            }}
+          >
+            <For each={FLOWCHART_SAMPLES}>
+              {(sample) => <option value={sample.id}>{sample.title}</option>}
+            </For>
+          </select>
+        </label>
+
+        <button
+          type="button"
+          onClick={handleReset}
+          style={{
+            padding: '6px 12px',
+            'border-radius': '6px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            cursor: 'pointer',
+            'font-size': '13px',
+          }}
+        >
+          初期状態に戻す
+        </button>
+
+        <span style={{ color: '#475569', 'font-size': '13px', width: '100%' }}>
+          {currentSample().description}
+        </span>
+      </div>
+
+      {/* エディタ & プレビュー */}
+      <div
+        style={{
+          display: 'grid',
+          'grid-template-columns': 'minmax(320px, 1fr) minmax(400px, 1.4fr)',
+          gap: '16px',
+          'align-items': 'start',
+        }}
+      >
+        <textarea
+          rows={18}
+          value={dsl()}
+          onInput={(e) => setDsl(e.currentTarget.value)}
+          spellcheck={false}
+          style={{
+            width: '100%',
+            'box-sizing': 'border-box',
+            padding: '12px',
+            'font-family': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+            'font-size': '13px',
+            'line-height': '1.5',
+            'border-radius': '8px',
+            border: '1px solid #cbd5e1',
+            resize: 'vertical',
+          }}
+        />
+
+        <div
+          style={{
+            padding: '16px',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            'border-radius': '8px',
+            overflow: 'auto',
+          }}
+        >
+          <FlowchartSvg
+            code={dsl()}
+            format={format()}
+            onFormatDetected={setDetectedFormat}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+```
+
+
+##############################################
+### ./src/components/FlowchartSvg.tsx 
+##############################################
+
+```tsx:./src/components/FlowchartSvg.tsx
+
+
+// ファイル先頭の import を以下に更新
+import { For, Show, createEffect, createMemo, createUniqueId } from 'solid-js';
+
+import type { JSX } from '@solidjs/web';
+import { computeFlowchartLayout } from '../flowchart/layout';
+import { parseDiagram } from '../flowchart/parsers';
+import type {
+  DslFormat,
+  LayoutEdge,
+  LayoutNode,
+  LayoutOptions,
+  Point,
+} from '../flowchart/types';
+
+// FlowchartSvgProps に format と onFormatDetected を追加
+export interface FlowchartSvgProps {
+  /** DSL テキスト */
+  code: string;
+  /** DSL フォーマット指定（デフォルト: 'auto' 自動判定） */
+  format?: DslFormat;
+  /** 自動判定されたフォーマットを通知するコールバック */
+  onFormatDetected?: (format: Exclude<DslFormat, 'auto'>) => void;
+  /** レイアウト計算オプションの上書き */
+  layoutOptions?: Partial<LayoutOptions>;
+  /** 状態名（|past, |current 等）ごとのカスタム配色 */
+  flowstates?: Record<string, Partial<NodeVisualStyle>>;
+  /** 線の基本色 */
+  lineColor?: string;
+  /** 線の太さ */
+  lineWidth?: number;
+  /** フォントサイズ */
+  fontSize?: number;
+  /** 行間 */
+  lineHeight?: number;
+  /** フォントファミリー */
+  fontFamily?: string;
+  /** ノードクリック時のコールバック */
+  onNodeClick?: (node: LayoutNode, event: MouseEvent) => void;
+  /** SVG 要素に付与するクラス名 */
+  class?: string;
+}
+
+
+const DEFAULT_BASE_STYLE: Required<NodeVisualStyle> = {
+  fill: '#ffffff',
+  stroke: '#1e293b',
+  textColor: '#0f172a',
+  strokeWidth: 2,
+};
+
+const BUILTIN_FLOWSTATES: Record<string, Partial<NodeVisualStyle>> = {
+  past: { fill: '#e2e8f0', stroke: '#64748b', textColor: '#334155' },
+  current: { fill: '#fef08a', stroke: '#ca8a04', textColor: '#713f12', strokeWidth: 2.5 },
+  future: { fill: '#ffffff', stroke: '#334155', textColor: '#0f172a' },
+  request: { fill: '#dbeafe', stroke: '#2563eb', textColor: '#1e3a8a' },
+  invalid: { fill: '#fee2e2', stroke: '#dc2626', textColor: '#7f1d1d' },
+  approved: { fill: '#dcfce7', stroke: '#16a34a', textColor: '#14532d' },
+  rejected: { fill: '#ffe4e6', stroke: '#e11d48', textColor: '#881337' },
+};
+
+function resolveNodeStyle(
+  node: LayoutNode,
+  customStates?: Record<string, Partial<NodeVisualStyle>>
+): Required<NodeVisualStyle> {
+  const builtin = node.state ? BUILTIN_FLOWSTATES[node.state] : undefined;
+  const custom = node.state ? customStates?.[node.state] : undefined;
+
+  return {
+    fill: custom?.fill ?? builtin?.fill ?? DEFAULT_BASE_STYLE.fill,
+    stroke: custom?.stroke ?? builtin?.stroke ?? DEFAULT_BASE_STYLE.stroke,
+    textColor: custom?.textColor ?? builtin?.textColor ?? DEFAULT_BASE_STYLE.textColor,
+    strokeWidth: custom?.strokeWidth ?? builtin?.strokeWidth ?? DEFAULT_BASE_STYLE.strokeWidth,
+  };
+}
+interface NodeShapeProps {
+  node: LayoutNode;
+  style: Required<NodeVisualStyle>;
+}
+
+function NodeShape(props: NodeShapeProps): JSX.Element {
+  const w = () => props.node.width;
+  const h = () => props.node.height;
+  const fill = () => props.style.fill;
+  const stroke = () => props.style.stroke;
+  const sw = () => props.style.strokeWidth;
+
+  switch (props.node.kind) {
+    case 'start':
+    case 'end': {
+      // ピル型（左右が半円の角丸長方形）
+      const radius = () => Math.min(h() / 2, 24);
+      return (
+        <rect
+          x={0}
+          y={0}
+          width={w()}
+          height={h()}
+          rx={radius()}
+          ry={radius()}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+        />
+      );
+    }
+
+    case 'condition': {
+      // ひし形（上・右・下・左の4頂点）
+      const pts = () =>
+        `${w() / 2},0 ${w()},${h() / 2} ${w() / 2},${h()} 0,${h() / 2}`;
+      return (
+        <polygon
+          points={pts()}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      );
+    }
+
+    case 'inputoutput': {
+      // 平行四辺形（右上へ傾いた左右辺）
+      const skew = () => Math.min(18, w() * 0.16);
+      const pts = () =>
+        `${skew()},0 ${w()},0 ${w() - skew()},${h()} 0,${h()}`;
+      return (
+        <polygon
+          points={pts()}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      );
+    }
+
+    case 'input': {
+      // 上辺が右上がりに傾斜した台形（flowchart.js の input 形状）
+      const slant = () => Math.min(12, h() * 0.24);
+      const pts = () =>
+        `0,${slant()} ${w()},0 ${w()},${h()} 0,${h()}`;
+      return (
+        <polygon
+          points={pts()}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      );
+    }
+
+    case 'output': {
+      // 上辺が右下がりに傾斜した台形（flowchart.js の output 形状）
+      const slant = () => Math.min(12, h() * 0.24);
+      const pts = () =>
+        `0,0 ${w()},${slant()} ${w()},${h()} 0,${h()}`;
+      return (
+        <polygon
+          points={pts()}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      );
+    }
+
+    case 'subroutine': {
+      // 左右に内側の縦線が入った二重枠矩形
+      const inset = 10;
+      return (
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line
+            x1={inset}
+            y1={0}
+            x2={inset}
+            y2={h()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line
+            x1={w() - inset}
+            y1={0}
+            x2={w() - inset}
+            y2={h()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      );
+    }
+
+    case 'parallel': {
+      // 上下に内側の横線が入った並列処理矩形
+      const inset = 7;
+      return (
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line
+            x1={0}
+            y1={inset}
+            x2={w()}
+            y2={inset}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line
+            x1={0}
+            y1={h() - inset}
+            x2={w()}
+            y2={h() - inset}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      );
+    }
+
+    case 'operation':
+    default: {
+      // 標準の角丸長方形
+      return (
+        <rect
+          x={0}
+          y={0}
+          width={w()}
+          height={h()}
+          rx={4}
+          ry={4}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+        />
+      );
+    }
+  }
+}
+interface MultilineLabelProps {
+  text: string;
+  width: number;
+  height: number;
+  color: string;
+  fontSize: number;
+  lineHeight: number;
+  fontFamily: string;
+}
+
+function MultilineLabel(props: MultilineLabelProps): JSX.Element {
+  const lines = createMemo(() => (props.text || ' ').split('\n'));
+
+  const startY = createMemo(() => {
+    const count = lines().length;
+    const totalTextHeight = (count - 1) * props.lineHeight;
+    return props.height / 2 - totalTextHeight / 2;
+  });
+
+  return (
+    <text
+      x={props.width / 2}
+      y={startY()}
+      text-anchor="middle"
+      dominant-baseline="central"
+      fill={props.color}
+      font-size={props.fontSize}
+      font-family={props.fontFamily}
+      style={{ 'pointer-events': 'none', 'user-select': 'none' }}
+    >
+      <For each={lines()}>
+        {(line, idx) => (
+          <tspan x={props.width / 2} dy={idx() === 0 ? 0 : props.lineHeight}>
+            {line || '\u00A0'}
+          </tspan>
+        )}
+      </For>
+    </text>
+  );
+}
+
+interface FlowchartNodeItemProps {
+  node: LayoutNode;
+  flowstates?: Record<string, Partial<NodeVisualStyle>>;
+  fontSize: number;
+  lineHeight: number;
+  fontFamily: string;
+  onNodeClick?: (node: LayoutNode, event: MouseEvent) => void;
+}
+
+function FlowchartNodeItem(props: FlowchartNodeItemProps): JSX.Element {
+  const style = createMemo(() => resolveNodeStyle(props.node, props.flowstates));
+  const isInteractive = () => Boolean(props.node.href || props.onNodeClick);
+
+  const navigateIfNeeded = () => {
+    const href = props.node.href;
+    if (!href) return;
+    if (props.node.target === '_blank') {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    } else {
+      window.location.assign(href);
+    }
+  };
+
+  const handleClick = (event: MouseEvent) => {
+    props.onNodeClick?.(props.node, event);
+    if (!event.defaultPrevented) {
+      navigateIfNeeded();
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      navigateIfNeeded();
+    }
+  };
+
+  return (
+    <g
+      transform={`translate(${props.node.x}, ${props.node.y})`}
+      role={props.node.href ? 'link' : undefined}
+      tabIndex={props.node.href ? 0 : undefined}
+      style={{ cursor: isInteractive() ? 'pointer' : 'default' }}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+    >
+      <NodeShape node={props.node} style={style()} />
+      <MultilineLabel
+        text={props.node.label || props.node.id}
+        width={props.node.width}
+        height={props.node.height}
+        color={style().textColor}
+        fontSize={props.fontSize}
+        lineHeight={props.lineHeight}
+        fontFamily={props.fontFamily}
+      />
+    </g>
+  );
+}
+
+
+
+function pointsToSvgString(points: Point[]): string {
+  return points.map((p) => `${p.x},${p.y}`).join(' ');
+}
+
+interface FlowchartEdgeItemProps {
+  edge: LayoutEdge;
+  getMarkerIdForColor: (color: string) => string;
+  defaultLineColor: string;
+  defaultLineWidth: number;
+  fontSize: number;
+  fontFamily: string;
+}
+
+function FlowchartEdgeItem(props: FlowchartEdgeItemProps): JSX.Element {
+  const labelText = () => props.edge.customText ?? props.edge.branch;
+  const strokeColor = () => props.edge.style?.stroke ?? props.defaultLineColor;
+  const strokeWidth = () => props.edge.style?.strokeWidth ?? props.defaultLineWidth;
+  const markerId = () => props.getMarkerIdForColor(strokeColor());
+
+  return (
+    <g>
+      <polyline
+        points={pointsToSvgString(props.edge.points)}
+        fill="none"
+        stroke={strokeColor()}
+        stroke-width={strokeWidth()}
+        stroke-dasharray={props.edge.style?.strokeDasharray}
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        marker-end={`url(#${markerId()})`}
+      />
+      <Show when={labelText() && props.edge.labelPosition}>
+        {(pos) => (
+          <text
+            x={pos().x}
+            y={pos().y}
+            font-size={Math.max(11, props.fontSize - 2)}
+            font-family={props.fontFamily}
+            fill={props.edge.style?.stroke ?? '#334155'}
+            font-weight={props.edge.style?.stroke ? '700' : '500'}
+            style={{ 'user-select': 'none' }}
+          >
+            {labelText()}
+          </text>
+        )}
+      </Show>
+    </g>
+  );
+}
+
+export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
+  const baseMarkerId = `fc-arrow-${createUniqueId()}`;
+
+  const defaultLineColor = () => props.lineColor ?? '#334155';
+  const defaultLineWidth = () => props.lineWidth ?? 2;
+  const fontSize = () => props.fontSize ?? 14;
+  const lineHeight = () => props.lineHeight ?? 20;
+  const fontFamily = () =>
+    props.fontFamily ?? 'system-ui, -apple-system, sans-serif';
+
+// 2) FlowchartSvg コンポーネント内の layout メモを純粋な計算にし、createEffect で通知する
+  const parsedResult = createMemo(() =>
+    parseDiagram(props.code, props.format ?? 'auto')
+  );
+
+  createEffect(() => {
+    props.onFormatDetected?.(parsedResult().resolvedFormat);
+  });
+
+  const layout = createMemo(() => {
+    return computeFlowchartLayout(parsedResult().diagram, {
+      ...props.layoutOptions,
+      fontSize: fontSize(),
+      lineHeight: lineHeight(),
+      fontFamily: fontFamily(),
+    });
+  });
+
+  // 使用されている全ストローク色（デフォルト + @> 強調色）を収集してマーカーを生成
+  const markerEntries = createMemo(() => {
+    const colors = new Set<string>([defaultLineColor()]);
+    for (const edge of layout().edges) {
+      if (edge.style?.stroke) {
+        colors.add(edge.style.stroke);
+      }
+    }
+    return Array.from(colors).map((color, index) => ({
+      color,
+      id: `${baseMarkerId}-${index}`,
+    }));
+  });
+
+  const markerIdByColor = createMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of markerEntries()) {
+      map.set(entry.color, entry.id);
+    }
+    return map;
+  });
+
+  const getMarkerIdForColor = (color: string) =>
+    markerIdByColor().get(color) ?? `${baseMarkerId}-0`;
+
+  return (
+    <svg
+      class={props.class}
+      width={layout().width}
+      height={layout().height}
+      viewBox={`0 0 ${layout().width} ${layout().height}`}
+      role="img"
+      aria-label="Flowchart diagram"
+      style={{ 'max-width': '100%', height: 'auto', display: 'block' }}
+    >
+      <defs>
+        <For each={markerEntries()}>
+          {(entry) => (
+            <marker
+              id={entry.id}
+              viewBox="0 0 10 10"
+              refX="8.5"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={entry.color} />
+            </marker>
+          )}
+        </For>
+      </defs>
+
+      <g class="flowchart-edges">
+        <For each={layout().edges}>
+          {(edge) => (
+            <FlowchartEdgeItem
+              edge={edge}
+              getMarkerIdForColor={getMarkerIdForColor}
+              defaultLineColor={defaultLineColor()}
+              defaultLineWidth={defaultLineWidth()}
+              fontSize={fontSize()}
+              fontFamily={fontFamily()}
+            />
+          )}
+        </For>
+      </g>
+
+      <g class="flowchart-nodes">
+        <For each={layout().nodes}>
+          {(node) => (
+            <FlowchartNodeItem
+              node={node}
+              flowstates={props.flowstates}
+              fontSize={fontSize()}
+              lineHeight={lineHeight()}
+              fontFamily={fontFamily()}
+              onNodeClick={props.onNodeClick}
+            />
+          )}
+        </For>
+      </g>
+    </svg>
+  );
+}
+
+
+```
+
+
+##############################################
+### ./src/flowchart/layout.ts 
+##############################################
+
+```ts:./src/flowchart/layout.ts
+
+import type { ParsedDiagram } from './types';
+
+import type {
+  DiagramEdge,
+  DiagramNode,
+  LayoutEdge,
+  LayoutNode,
+  LayoutOptions,
+  LayoutResult,
+  Point,
+  PortSide,
+} from './types';
+
+export const DEFAULT_LAYOUT_OPTIONS: LayoutOptions = {
+  paddingX: 20,
+  paddingY: 14,
+  colGap: 64,
+  rowGap: 56,
+  fontSize: 14,
+  lineHeight: 20,
+  fontFamily: 'system-ui, -apple-system, sans-serif',
+  stubLength: 22,
+};
+
+interface MeasuredNode extends DiagramNode {
+  width: number;
+  height: number;
+  col: number;
+  row: number;
+}
+
+interface GridCell {
+  col: number;
+  row: number;
+}
+
+interface PortSlot {
+  index: number;
+  total: number;
+}
+
+interface ResolvedEdgeEnds {
+  edgeIndex: number;
+  edge: DiagramEdge;
+  fromNode: LayoutNode;
+  toNode: LayoutNode;
+  exitSide: PortSide;
+  entrySide: PortSide;
+}
+
+/**
+ * テキストの描画サイズを計測する（SSRやテスト環境では文字数ベースでフォールバック）
+ */
+function measureTextBlock(
+  text: string,
+  options: LayoutOptions
+): { textWidth: number; textHeight: number } {
+  const lines = (text || ' ').split('\n');
+  let maxWidth = 0;
+
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.font = `${options.fontSize}px ${options.fontFamily}`;
+      for (const line of lines) {
+        maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+      }
+    }
+  }
+
+  if (maxWidth === 0) {
+    for (const line of lines) {
+      let units = 0;
+      for (const ch of line) {
+        units += ch.charCodeAt(0) > 0xff ? 1.0 : 0.55;
+      }
+      maxWidth = Math.max(maxWidth, units * options.fontSize);
+    }
+  }
+
+  return {
+    textWidth: Math.ceil(maxWidth),
+    textHeight: Math.max(options.lineHeight, lines.length * options.lineHeight),
+  };
+}
+
+/**
+ * ノード種別（ひし形・平行四辺形など）ごとの外接矩形サイズを計算
+ */
+function computeNodeBoxSize(
+  node: DiagramNode,
+  options: LayoutOptions
+): { width: number; height: number } {
+  const { textWidth, textHeight } = measureTextBlock(node.label || node.id, options);
+  const baseW = textWidth + options.paddingX * 2;
+  const baseH = textHeight + options.paddingY * 2;
+
+  switch (node.kind) {
+    case 'condition':
+      return {
+        width: Math.max(110, Math.ceil(baseW * 1.45)),
+        height: Math.max(68, Math.ceil(baseH * 1.55)),
+      };
+    case 'inputoutput':
+    case 'input':
+    case 'output':
+      return {
+        width: Math.max(100, baseW + 24),
+        height: Math.max(46, baseH),
+      };
+    case 'subroutine':
+      return {
+        width: Math.max(100, baseW + 20),
+        height: Math.max(46, baseH),
+      };
+    case 'start':
+    case 'end':
+      return {
+        width: Math.max(96, baseW + 12),
+        height: Math.max(44, baseH),
+      };
+    default:
+      return {
+        width: Math.max(96, baseW),
+        height: Math.max(44, baseH),
+      };
+  }
+}
+/**
+ * 出発ポートのデフォルト方向を決定（flowchart.js 互換）
+ */
+function resolveDefaultExitSide(
+  node: DiagramNode,
+  edge: DiagramEdge,
+  siblingEdges: readonly DiagramEdge[] = []
+): PortSide {
+  if (edge.side) return edge.side;
+
+  if (node.kind === 'condition') {
+    const b = edge.branch?.toLowerCase();
+    // 他の分岐が明示的に right を使っている場合、残りは bottom に逃がす
+    const otherUsesRight = siblingEdges.some(
+      (other) => other !== edge && other.side === 'right'
+    );
+    const otherUsesBottom = siblingEdges.some(
+      (other) => other !== edge && other.side === 'bottom'
+    );
+
+    if (b === 'no' || b === 'false') {
+      if (otherUsesRight && !otherUsesBottom) return 'bottom';
+      return 'right';
+    }
+    if (otherUsesBottom && !otherUsesRight) return 'right';
+    return 'bottom';
+  }
+
+  if (node.kind === 'parallel') {
+    if (edge.branch === 'path2') return 'right';
+    if (edge.branch === 'path3') return 'left';
+    return 'bottom';
+  }
+
+  return 'bottom';
+}
+
+function resolveDefaultExitSide__(node: DiagramNode, edge: DiagramEdge): PortSide {
+  if (edge.side) return edge.side;
+
+  if (node.kind === 'condition') {
+    const b = edge.branch?.toLowerCase();
+    if (b === 'no' || b === 'false') return 'right';
+    return 'bottom';
+  }
+
+  if (node.kind === 'parallel') {
+    if (edge.branch === 'path2') return 'right';
+    if (edge.branch === 'path3') return 'left';
+    return 'bottom';
+  }
+
+  return 'bottom';
+}
+
+/**
+ * 2次元グリッド上にノードを配置する
+ */
+
+function assignGridPositions(
+  nodes: Map<string, DiagramNode>,
+  edges: DiagramEdge[]
+): Map<string, GridCell> {
+  const placed = new Map<string, GridCell>();
+  const occupied = new Set<string>();
+  const keyOf = (c: number, r: number) => `${c},${r}`;
+
+  const outgoing = new Map<string, DiagramEdge[]>();
+  const incomingCount = new Map<string, number>();
+
+  for (const id of nodes.keys()) {
+    outgoing.set(id, []);
+    incomingCount.set(id, 0);
+  }
+  for (const edge of edges) {
+    if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue;
+    outgoing.get(edge.from)!.push(edge);
+    incomingCount.set(edge.to, (incomingCount.get(edge.to) ?? 0) + 1);
+  }
+
+  // 複数の経路から合流する終端ノード（end種別 or 出次数0かつ入次数>=2）は最後に最下行へ配置する
+  const deferredTerminalIds = new Set<string>();
+  for (const [id, node] of nodes) {
+    const outLen = outgoing.get(id)?.length ?? 0;
+    const inLen = incomingCount.get(id) ?? 0;
+    if (outLen === 0 && (node.kind === 'end' || inLen >= 2)) {
+      deferredTerminalIds.add(id);
+    }
+  }
+
+  // 開始ノード候補（start種別 -> 入次数0 -> 定義順の先頭）
+  const roots: string[] = [];
+  for (const [id, node] of nodes) {
+    if (node.kind === 'start') roots.push(id);
+  }
+  if (roots.length === 0) {
+    for (const [id, count] of incomingCount) {
+      if (count === 0 && !deferredTerminalIds.has(id)) roots.push(id);
+    }
+  }
+  if (roots.length === 0 && nodes.size > 0) {
+    roots.push(nodes.keys().next().value!);
+  }
+
+  const findNearestFreeCell = (startCol: number, startRow: number, dir: PortSide): GridCell => {
+    let c = startCol;
+    let r = startRow;
+
+    if (dir === 'bottom') r += 1;
+    else if (dir === 'top') r -= 1;
+    else if (dir === 'right') c += 1;
+    else if (dir === 'left') c -= 1;
+
+    let guard = 0;
+    while (occupied.has(keyOf(c, r)) && guard < 200) {
+      if (dir === 'right' || dir === 'left') {
+        r += 1;
+      } else {
+        c += 1;
+      }
+      guard++;
+    }
+    return { col: c, row: r };
+  };
+
+  const traverse = (startId: string, origin: GridCell) => {
+    if (placed.has(startId)) return;
+
+    const queue: Array<{ id: string; cell: GridCell }> = [{ id: startId, cell: origin }];
+    placed.set(startId, origin);
+    occupied.add(keyOf(origin.col, origin.row));
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const node = nodes.get(current.id)!;
+      const nextEdges = outgoing.get(current.id) ?? [];
+
+      const sortedEdges = [...nextEdges].sort((a, b) => {
+        //const sideA = resolveDefaultExitSide(node, a);
+        //const sideB = resolveDefaultExitSide(node, b);
+	const sideA = resolveDefaultExitSide(node, a, nextEdges);
+        const sideB = resolveDefaultExitSide(node, b, nextEdges);
+
+        if (sideA === sideB) return 0;
+        if (sideA === 'bottom') return -1;
+        if (sideB === 'bottom') return 1;
+        return 0;
+      });
+
+      for (const edge of sortedEdges) {
+        if (placed.has(edge.to) || deferredTerminalIds.has(edge.to)) continue;
+        //const exitSide = resolveDefaultExitSide(node, edge);
+	const exitSide = resolveDefaultExitSide(node, edge, nextEdges);
+
+        const nextCell = findNearestFreeCell(current.cell.col, current.cell.row, exitSide);
+        placed.set(edge.to, nextCell);
+        occupied.add(keyOf(nextCell.col, nextCell.row));
+        queue.push({ id: edge.to, cell: nextCell });
+      }
+    }
+  };
+
+  let nextRootCol = 0;
+  for (const rootId of roots) {
+    if (!placed.has(rootId)) {
+      const cell = findNearestFreeCell(nextRootCol, -1, 'bottom');
+      traverse(rootId, cell);
+      nextRootCol += 2;
+    }
+  }
+
+  for (const id of nodes.keys()) {
+    if (!placed.has(id) && !deferredTerminalIds.has(id)) {
+      const cell = findNearestFreeCell(nextRootCol, -1, 'bottom');
+      traverse(id, cell);
+      nextRootCol += 1;
+    }
+  }
+
+  // 保留していた終端合流ノードを全体の最下行（maxRow + 1）に配置
+  let currentMaxRow = 0;
+  for (const cell of placed.values()) {
+    currentMaxRow = Math.max(currentMaxRow, cell.row);
+  }
+  const terminalRow = placed.size > 0 ? currentMaxRow + 1 : 0;
+
+  for (const termId of deferredTerminalIds) {
+    if (placed.has(termId)) continue;
+    // 接続元ノード群の平均列に近い空きセルを選択
+    const sourceCols: number[] = [];
+    for (const edge of edges) {
+      if (edge.to === termId && placed.has(edge.from)) {
+        sourceCols.push(placed.get(edge.from)!.col);
+      }
+    }
+    const preferredCol =
+      sourceCols.length > 0
+        ? Math.round(sourceCols.reduce((a, b) => a + b, 0) / sourceCols.length)
+        : 0;
+
+    let c = preferredCol;
+    while (occupied.has(keyOf(c, terminalRow))) {
+      c += 1;
+    }
+    placed.set(termId, { col: c, row: terminalRow });
+    occupied.add(keyOf(c, terminalRow));
+  }
+
+  // 負の列・行インデックスが発生した場合に 0 始まりへ正規化
+  let minCol = Infinity;
+  let minRow = Infinity;
+  for (const cell of placed.values()) {
+    minCol = Math.min(minCol, cell.col);
+    minRow = Math.min(minRow, cell.row);
+  }
+  if (minCol !== 0 || minRow !== 0) {
+    for (const [id, cell] of placed) {
+      placed.set(id, { col: cell.col - minCol, row: cell.row - minRow });
+    }
+  }
+
+  return placed;
+}
+
+function assignGridPositions__(
+  nodes: Map<string, DiagramNode>,
+  edges: DiagramEdge[]
+): Map<string, GridCell> {
+  const placed = new Map<string, GridCell>();
+  const occupied = new Set<string>();
+  const keyOf = (c: number, r: number) => `${c},${r}`;
+
+  const outgoing = new Map<string, DiagramEdge[]>();
+  const incomingCount = new Map<string, number>();
+
+  for (const id of nodes.keys()) {
+    outgoing.set(id, []);
+    incomingCount.set(id, 0);
+  }
+  for (const edge of edges) {
+    if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue;
+    outgoing.get(edge.from)!.push(edge);
+    incomingCount.set(edge.to, (incomingCount.get(edge.to) ?? 0) + 1);
+  }
+
+  // 開始ノード候補（start種別 -> 入次数0 -> 定義順の先頭）
+  const roots: string[] = [];
+  for (const [id, node] of nodes) {
+    if (node.kind === 'start') roots.push(id);
+  }
+  if (roots.length === 0) {
+    for (const [id, count] of incomingCount) {
+      if (count === 0) roots.push(id);
+    }
+  }
+  if (roots.length === 0 && nodes.size > 0) {
+    roots.push(nodes.keys().next().value!);
+  }
+
+  const findNearestFreeCell = (startCol: number, startRow: number, dir: PortSide): GridCell => {
+    let c = startCol;
+    let r = startRow;
+
+    if (dir === 'bottom') r += 1;
+    else if (dir === 'top') r -= 1;
+    else if (dir === 'right') c += 1;
+    else if (dir === 'left') c -= 1;
+
+    let guard = 0;
+    while (occupied.has(keyOf(c, r)) && guard < 200) {
+      if (dir === 'right' || dir === 'left') {
+        r += 1;
+      } else {
+        c += 1;
+      }
+      guard++;
+    }
+    return { col: c, row: r };
+  };
+
+  const traverse = (startId: string, origin: GridCell) => {
+    if (placed.has(startId)) return;
+
+    const queue: Array<{ id: string; cell: GridCell }> = [{ id: startId, cell: origin }];
+    placed.set(startId, origin);
+    occupied.add(keyOf(origin.col, origin.row));
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const node = nodes.get(current.id)!;
+      const nextEdges = outgoing.get(current.id) ?? [];
+
+      // bottom 方向のエッジを先に処理して主軸を縦に揃える
+      const sortedEdges = [...nextEdges].sort((a, b) => {
+        const sideA = resolveDefaultExitSide(node, a);
+        const sideB = resolveDefaultExitSide(node, b);
+        if (sideA === sideB) return 0;
+        if (sideA === 'bottom') return -1;
+        if (sideB === 'bottom') return 1;
+        return 0;
+      });
+
+      for (const edge of sortedEdges) {
+        if (placed.has(edge.to)) continue;
+        const exitSide = resolveDefaultExitSide(node, edge);
+        const nextCell = findNearestFreeCell(current.cell.col, current.cell.row, exitSide);
+        placed.set(edge.to, nextCell);
+        occupied.add(keyOf(nextCell.col, nextCell.row));
+        queue.push({ id: edge.to, cell: nextCell });
+      }
+    }
+  };
+
+  let nextRootCol = 0;
+  for (const rootId of roots) {
+    if (!placed.has(rootId)) {
+      const cell = findNearestFreeCell(nextRootCol, -1, 'bottom');
+      traverse(rootId, cell);
+      nextRootCol += 2;
+    }
+  }
+
+  for (const id of nodes.keys()) {
+    if (!placed.has(id)) {
+      const cell = findNearestFreeCell(nextRootCol, -1, 'bottom');
+      traverse(id, cell);
+      nextRootCol += 1;
+    }
+  }
+
+  // 負の列・行インデックスが発生した場合に 0 始まりへ正規化
+  let minCol = Infinity;
+  let minRow = Infinity;
+  for (const cell of placed.values()) {
+    minCol = Math.min(minCol, cell.col);
+    minRow = Math.min(minRow, cell.row);
+  }
+  if (minCol !== 0 || minRow !== 0) {
+    for (const [id, cell] of placed) {
+      placed.set(id, { col: cell.col - minCol, row: cell.row - minRow });
+    }
+  }
+
+  return placed;
+}
+/**
+ * 終点ノードへの最適な入力ポートを選択
+ */
+function chooseEntrySide(from: LayoutNode, to: LayoutNode, exitSide: PortSide): PortSide {
+  if (from.id === to.id) {
+    return exitSide === 'right' ? 'top' : 'right';
+  }
+  // 同じ行で右隣へ進む場合（例: para(path3, right) -> in）は左辺へまっすぐ接続
+  if (to.row === from.row && to.col > from.col) {
+    return 'left';
+  }
+  // 同じ行で左隣へ戻る場合は右辺へ接続
+  if (to.row === from.row && to.col < from.col) {
+    return 'right';
+  }
+  // 下方向への順行
+  if (to.row > from.row && to.col === from.col) {
+    return 'top';
+  }
+  // 上方向への戻りループ（to.row < from.row）
+  if (to.row < from.row) {
+    // 左側（col 0 など）にある上位ノードへ戻る場合、右側にさらにノードがあれば左外周か上辺へ
+    if (exitSide === 'left') return 'left';
+    if (exitSide === 'right') return 'right';
+    if (exitSide === 'top') return to.col < from.col ? 'right' : 'top';
+    return 'right';
+  }
+  // 斜め下への遷移
+  if (to.col > from.col) {
+    return exitSide === 'right' ? 'top' : 'left';
+  }
+  return exitSide === 'left' ? 'top' : 'right';
+}
+
+function chooseEntrySide__(from: LayoutNode, to: LayoutNode, exitSide: PortSide): PortSide {
+  if (from.id === to.id) {
+    return exitSide === 'right' ? 'top' : 'right';
+  }
+  if (to.row > from.row && to.col === from.col) {
+    return 'top';
+  }
+  if (to.row <= from.row) {
+    if (exitSide === 'right' || to.col < from.col) return 'right';
+    if (exitSide === 'left' || to.col > from.col) return 'left';
+    return 'top';
+  }
+  if (to.col > from.col) {
+    return exitSide === 'right' ? 'top' : 'left';
+  }
+  return exitSide === 'left' ? 'top' : 'right';
+}
+
+/**
+ * 同一ノードの同一辺に集中するエッジを収集し、交差が少ない順にスロット番号を割り当てる
+ */
+function buildPortSlotMap(resolvedEdges: ResolvedEdgeEnds[]): {
+  exitSlots: Map<number, PortSlot>;
+  entrySlots: Map<number, PortSlot>;
+} {
+  type GroupItem = {
+    edgeIndex: number;
+    otherCenterX: number;
+    otherCenterY: number;
+  };
+
+  const groups = new Map<string, GroupItem[]>();
+
+  const pushToGroup = (
+    nodeId: string,
+    side: PortSide,
+    edgeIndex: number,
+    otherNode: LayoutNode
+  ) => {
+    const key = `${nodeId}:${side}`;
+    const list = groups.get(key) ?? [];
+    list.push({
+      edgeIndex,
+      otherCenterX: otherNode.x + otherNode.width / 2,
+      otherCenterY: otherNode.y + otherNode.height / 2,
+    });
+    groups.set(key, list);
+  };
+
+  for (const item of resolvedEdges) {
+    pushToGroup(item.fromNode.id, item.exitSide, item.edgeIndex, item.toNode);
+    pushToGroup(item.toNode.id, item.entrySide, item.edgeIndex, item.fromNode);
+  }
+
+  const exitSlots = new Map<number, PortSlot>();
+  const entrySlots = new Map<number, PortSlot>();
+
+  for (const [key, list] of groups) {
+    const side = key.split(':')[1] as PortSide;
+    const isHorizontalSide = side === 'top' || side === 'bottom';
+
+    // 上辺・下辺は相手ノードのX座標順、左辺・右辺は相手ノードのY座標順に並べて交差を減らす
+    /*
+    list.sort((a, b) =>
+      isHorizontalSide
+        ? a.otherCenterX - b.otherCenterX
+        : a.otherCenterY - b.otherCenterY
+    );
+*/
+    // 上辺・下辺は相手ノードのX座標順、同列なら終点からの距離（行差）で外側に逃がす
+    list.sort((a, b) => {
+      if (isHorizontalSide) {
+        const diffX = a.otherCenterX - b.otherCenterX;
+        if (Math.abs(diffX) > 1) return diffX;
+        // 同列の複数ノードが top へ合流する場合：行番号が小さい（遠い）方を右側（外側）へ
+        const edgeA = resolvedEdges[a.edgeIndex];
+        const edgeB = resolvedEdges[b.edgeIndex];
+        return edgeB.fromNode.row - edgeA.fromNode.row;
+      }
+      const diffY = a.otherCenterY - b.otherCenterY;
+      if (Math.abs(diffY) > 1) return diffY;
+      const edgeA = resolvedEdges[a.edgeIndex];
+      const edgeB = resolvedEdges[b.edgeIndex];
+      return edgeB.fromNode.col - edgeA.fromNode.col;
+    });
+
+    const total = list.length;
+    list.forEach((entry, idx) => {
+      const slot: PortSlot = { index: idx, total };
+      const target = resolvedEdges[entry.edgeIndex];
+      if (target.fromNode.id === key.split(':')[0] && target.exitSide === side) {
+        exitSlots.set(entry.edgeIndex, slot);
+      }
+      if (target.toNode.id === key.split(':')[0] && target.entrySide === side) {
+        entrySlots.set(entry.edgeIndex, slot);
+      }
+    });
+  }
+
+  return { exitSlots, entrySlots };
+}
+
+/**
+ * スロット位置に応じて分散されたノード上の接続ポート座標を取得
+ */
+function getSlottedPortPoint(
+  node: LayoutNode,
+  side: PortSide,
+  slot: PortSlot
+): Point {
+  const isHorizontalSide = side === 'top' || side === 'bottom';
+  const span = isHorizontalSide ? node.width : node.height;
+
+  // 辺の最大 60% の範囲内に収め、1スロットあたり最大 16px 間隔で中央対称に配置
+  //const maxUsable = span * 0.6;
+  //const step = slot.total > 1 ? Math.min(16, maxUsable / (slot.total - 1)) : 0;
+  //const offset = (slot.index - (slot.total - 1) / 2) * step;
+
+  // 辺の最大 70% の範囲内に収め、1スロットあたり最大 22px 間隔で中央対称に配置
+  const maxUsable = span * 0.7;
+  const step = slot.total > 1 ? Math.min(22, maxUsable / (slot.total - 1)) : 0;
+  const offset = (slot.index - (slot.total - 1) / 2) * step;
+
+
+  const cx = node.x + node.width / 2;
+  const cy = node.y + node.height / 2;
+
+  // ひし形（condition）は中央からずれるほど斜辺に沿って内側に後退させる
+  if (node.kind === 'condition') {
+    const ratio = Math.min(0.45, Math.abs(offset) / (span / 2));
+    if (side === 'top') {
+      return { x: cx + offset, y: node.y + (node.height / 2) * ratio };
+    }
+    if (side === 'bottom') {
+      return { x: cx + offset, y: node.y + node.height - (node.height / 2) * ratio };
+    }
+    if (side === 'left') {
+      return { x: node.x + (node.width / 2) * ratio, y: cy + offset };
+    }
+    return { x: node.x + node.width - (node.width / 2) * ratio, y: cy + offset };
+  }
+
+  switch (side) {
+    case 'top':
+      return { x: cx + offset, y: node.y };
+    case 'bottom':
+      return { x: cx + offset, y: node.y + node.height };
+    case 'left':
+      return { x: node.x, y: cy + offset };
+    case 'right':
+      return { x: node.x + node.width, y: cy + offset };
+  }
+}
+
+/**
+ * ポート方向へ突き出したスタブ先端座標を計算
+ */
+function offsetFromPort(pt: Point, side: PortSide, dist: number): Point {
+  switch (side) {
+    case 'top':
+      return { x: pt.x, y: pt.y - dist };
+    case 'bottom':
+      return { x: pt.x, y: pt.y + dist };
+    case 'left':
+      return { x: pt.x - dist, y: pt.y };
+    case 'right':
+      return { x: pt.x + dist, y: pt.y };
+  }
+}
+/**
+ * 連続する同一直線上の冗長な中間点を間引く
+ */
+function simplifyOrthogonalPoints(points: Point[]): Point[] {
+  if (points.length <= 2) return points;
+  const result: Point[] = [points[0]];
+
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = result[result.length - 1];
+    const curr = points[i];
+    const next = points[i + 1];
+
+    const sameX = Math.abs(prev.x - curr.x) < 0.5 && Math.abs(curr.x - next.x) < 0.5;
+    const sameY = Math.abs(prev.y - curr.y) < 0.5 && Math.abs(curr.y - next.y) < 0.5;
+    if (!sameX && !sameY) {
+      result.push(curr);
+    }
+  }
+  result.push(points[points.length - 1]);
+  return result;
+}
+
+/**
+ * 2ノード間の直交折れ線パスを計算する（ポート分散・スタブ長段階調整対応）
+ */
+function routeOrthogonalEdge(
+  resolved: ResolvedEdgeEnds,
+  exitSlot: PortSlot,
+  entrySlot: PortSlot,
+  allNodes: LayoutNode[],
+  options: LayoutOptions
+): { points: Point[]; labelPosition?: Point } {
+  const { fromNode: from, toNode: to, edge, exitSide, entrySide } = resolved;
+
+  const start = getSlottedPortPoint(from, exitSide, exitSlot);
+  const end = getSlottedPortPoint(to, entrySide, entrySlot);
+
+  const exitStubDist =
+    options.stubLength + Math.abs(exitSlot.index - (exitSlot.total - 1) / 2) * 6;
+  const entryStubDist =
+    options.stubLength + Math.abs(entrySlot.index - (entrySlot.total - 1) / 2) * 6;
+
+  const s1 = offsetFromPort(start, exitSide, exitStubDist);
+  const e1 = offsetFromPort(end, entrySide, entryStubDist);
+
+  const rawPoints: Point[] = [start, s1];
+
+  const isExitHorizontal = exitSide === 'left' || exitSide === 'right';
+  const isEntryHorizontal = entrySide === 'left' || entrySide === 'right';
+  // 1. 戻りループ（下から上へ戻るエッジ）
+  if (to.row <= from.row && from.id !== to.id) {
+    const minCol = Math.min(from.col, to.col);
+    const maxCol = Math.max(from.col, to.col);
+    const relevantNodes = allNodes.filter((n) => n.col >= minCol && n.col <= maxCol);
+    const slotGutterOffset = exitSlot.index * 10;
+
+    if (exitSide === 'top' && entrySide === 'right' && to.col < from.col) {
+      // 上辺から出て左上のノード右辺へ戻る（例: para(path2, top) -> op1）
+      // 途中行に障害物がなければ s1.y の高さでそのまま左へ折れて e1.x へ接続
+      rawPoints.push({ x: e1.x, y: s1.y }, { x: e1.x, y: e1.y });
+    } else if (exitSide === 'right' || entrySide === 'right') {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.45 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else if (exitSide === 'left' || entrySide === 'left') {
+      const minLeft = Math.min(...relevantNodes.map((n) => n.x));
+      const gutterX = Math.max(8, minLeft - options.colGap * 0.45 - slotGutterOffset);
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.45 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    }
+
+  } else if (!isExitHorizontal && !isEntryHorizontal) {
+    // 2. 縦出発 -> 縦到着（例: bottom -> top）
+    // 途中行（from.row < r < to.row）の終点列にノードが存在する場合は垂直ガターへ迂回する
+    const blockingNodes = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row > from.row &&
+        n.row < to.row &&
+        n.x - 8 <= e1.x &&
+        n.x + n.width + 8 >= e1.x
+    );
+
+    if (blockingNodes.length > 0) {
+      const goRight = from.col >= to.col;
+      const slotOffset = (entrySlot.index - (entrySlot.total - 1) / 2) * 10;
+      const laneX = goRight
+        ? Math.max(...blockingNodes.map((n) => n.x + n.width)) +
+          options.colGap * 0.4 +
+          Math.abs(slotOffset)
+        : Math.min(...blockingNodes.map((n) => n.x)) -
+          options.colGap * 0.4 -
+          Math.abs(slotOffset);
+
+      // 水平折り返し高さ（approachY）をスロットごとに変えて他の縦線と重ならないようにする
+      const approachY = e1.y - entrySlot.index * 8;
+      rawPoints.push(
+        { x: laneX, y: s1.y },
+        { x: laneX, y: approachY },
+        { x: e1.x, y: approachY }
+      );
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+  } else if (isExitHorizontal && isEntryHorizontal) {
+    // 3. 横出発 -> 横到着
+    const midX = (s1.x + e1.x) / 2;
+    rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+  } else if (isExitHorizontal && !isEntryHorizontal) {
+    // 4. 横出発 -> 縦到着（例: op1(right) -> top）
+    const blockingOnDrop = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row >= from.row &&
+        n.row < to.row &&
+        n.x - 8 <= e1.x &&
+        n.x + n.width + 8 >= e1.x
+    );
+
+    if (blockingOnDrop.length > 0) {
+      const gutterX =
+        exitSide === 'right'
+          ? Math.max(s1.x, ...blockingOnDrop.map((n) => n.x + n.width + options.colGap * 0.4))
+          : Math.min(s1.x, ...blockingOnDrop.map((n) => n.x - options.colGap * 0.4));
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else if (
+      (exitSide === 'right' && e1.x >= s1.x) ||
+      (exitSide === 'left' && e1.x <= s1.x)
+    ) {
+      rawPoints.push({ x: e1.x, y: s1.y });
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+  } else {
+    // 5. 縦出発 -> 横到着（例: bottom -> left / right）
+    const blockingOnVertical = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row > from.row &&
+        n.row <= to.row &&
+        n.x - 8 <= s1.x &&
+        n.x + n.width + 8 >= s1.x
+    );
+
+    if (blockingOnVertical.length > 0) {
+      const laneX =
+        entrySide === 'left'
+          ? Math.min(...blockingOnVertical.map((n) => n.x)) - options.colGap * 0.4
+          : Math.max(...blockingOnVertical.map((n) => n.x + n.width)) + options.colGap * 0.4;
+      rawPoints.push({ x: laneX, y: s1.y }, { x: laneX, y: e1.y });
+    } else if (
+      (exitSide === 'bottom' && e1.y >= s1.y) ||
+      (exitSide === 'top' && e1.y <= s1.y)
+    ) {
+      rawPoints.push({ x: s1.x, y: e1.y });
+    } else {
+      const midX = (s1.x + e1.x) / 2;
+      rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+    }
+  }
+
+  rawPoints.push(e1, end);
+  const points = simplifyOrthogonalPoints(rawPoints);
+/*
+  const labelText = edge.customText ?? edge.branch;
+  let labelPosition: Point | undefined;
+  if (labelText) {
+    if (exitSide === 'right') {
+      labelPosition = { x: start.x + 8, y: start.y - 8 };
+    } else if (exitSide === 'left') {
+      labelPosition = { x: start.x - 28, y: start.y - 8 };
+    } else if (exitSide === 'top') {
+      labelPosition = { x: start.x + 8, y: start.y - 10 };
+    } else {
+      labelPosition = { x: start.x + 8, y: start.y + 16 };
+    }
+  }
+*/
+  const labelText = edge.customText ?? edge.branch;
+  let labelPosition: Point | undefined;
+  if (labelText) {
+    if (exitSide === 'right') {
+      labelPosition = { x: start.x + 10, y: start.y - 10 };
+    } else if (exitSide === 'left') {
+      labelPosition = { x: start.x - 32, y: start.y - 10 };
+    } else if (exitSide === 'top') {
+      labelPosition = { x: start.x + 8, y: start.y - 10 };
+    } else {
+      labelPosition = { x: start.x + 8, y: start.y + 16 };
+    }
+  }
+
+  return { points, labelPosition };
+}
+
+
+function routeOrthogonalEdge___(
+  resolved: ResolvedEdgeEnds,
+  exitSlot: PortSlot,
+  entrySlot: PortSlot,
+  allNodes: LayoutNode[],
+  options: LayoutOptions
+): { points: Point[]; labelPosition?: Point } {
+  const { fromNode: from, toNode: to, edge, exitSide, entrySide } = resolved;
+
+  const start = getSlottedPortPoint(from, exitSide, exitSlot);
+  const end = getSlottedPortPoint(to, entrySide, entrySlot);
+
+  const exitStubDist =
+    options.stubLength + Math.abs(exitSlot.index - (exitSlot.total - 1) / 2) * 6;
+  const entryStubDist =
+    options.stubLength + Math.abs(entrySlot.index - (entrySlot.total - 1) / 2) * 6;
+
+  const s1 = offsetFromPort(start, exitSide, exitStubDist);
+  const e1 = offsetFromPort(end, entrySide, entryStubDist);
+
+  const rawPoints: Point[] = [start, s1];
+
+  const isExitHorizontal = exitSide === 'left' || exitSide === 'right';
+  const isEntryHorizontal = entrySide === 'left' || entrySide === 'right';
+
+  // 戻りループ（下から上へ戻るエッジ）は外側ガターを経由
+  if (to.row <= from.row && from.id !== to.id) {
+    const minCol = Math.min(from.col, to.col);
+    const maxCol = Math.max(from.col, to.col);
+    const relevantNodes = allNodes.filter((n) => n.col >= minCol && n.col <= maxCol);
+    const slotGutterOffset = exitSlot.index * 10;
+
+    if (exitSide === 'right' || entrySide === 'right') {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.5 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else if (exitSide === 'left' || entrySide === 'left') {
+      const minLeft = Math.min(...relevantNodes.map((n) => n.x));
+      const gutterX = Math.max(8, minLeft - options.colGap * 0.5 - slotGutterOffset);
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.5 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    }
+/*
+  } else if (!isExitHorizontal && !isEntryHorizontal) {
+    // 縦出発 -> 縦到着（例: bottom -> top）
+    // 途中行（from.row < r < to.row）の終点列にノードが存在する場合は垂直ガターへ迂回する
+    const blockingNodes = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row > from.row &&
+        n.row < to.row &&
+        n.x - 8 <= e1.x &&
+        n.x + n.width + 8 >= e1.x
+    );
+
+    if (blockingNodes.length > 0) {
+      const goRight = from.col >= to.col;
+      const laneX = goRight
+        ? Math.max(...blockingNodes.map((n) => n.x + n.width)) + options.colGap * 0.4
+        : Math.min(...blockingNodes.map((n) => n.x)) - options.colGap * 0.4;
+      rawPoints.push(
+        { x: laneX, y: s1.y },
+        { x: laneX, y: e1.y },
+        { x: e1.x, y: e1.y }
+      );
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+*/
+  } else if (isExitHorizontal && !isEntryHorizontal) {
+    // 横出発 -> 縦到着（例: op1(right) -> top）
+    // 途中行（from.row <= r < to.row）の終点 X 付近に障害物ノードがあるか判定
+    const blockingOnDrop = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row >= from.row &&
+        n.row < to.row &&
+        n.x - 8 <= e1.x &&
+        n.x + n.width + 8 >= e1.x
+    );
+
+    if (blockingOnDrop.length > 0) {
+      // 出発側の外側ガターを通って終点の上側水平通路（e1.y）まで降りてから横移動する
+      const gutterX =
+        exitSide === 'right'
+          ? Math.max(s1.x, ...blockingOnDrop.map((n) => n.x + n.width + options.colGap * 0.4))
+          : Math.min(s1.x, ...blockingOnDrop.map((n) => n.x - options.colGap * 0.4));
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else if (
+      (exitSide === 'right' && e1.x >= s1.x) ||
+      (exitSide === 'left' && e1.x <= s1.x)
+    ) {
+      rawPoints.push({ x: e1.x, y: s1.y });
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+
+
+
+
+  } else if (isExitHorizontal && isEntryHorizontal) {
+    const midX = (s1.x + e1.x) / 2;
+    rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+  } else if (isExitHorizontal && !isEntryHorizontal) {
+    if (
+      (exitSide === 'right' && e1.x >= s1.x) ||
+      (exitSide === 'left' && e1.x <= s1.x)
+    ) {
+      rawPoints.push({ x: e1.x, y: s1.y });
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+  } else {
+    // 縦出発 -> 横到着（例: bottom -> left / right）
+    // 水平移動する高さ s1.y の行、または垂直移動する e1.x 上に他ノードがないか確認
+    const blockingOnVertical = allNodes.filter(
+      (n) =>
+        n.id !== from.id &&
+        n.id !== to.id &&
+        n.row > from.row &&
+        n.row <= to.row &&
+        n.x - 8 <= s1.x &&
+        n.x + n.width + 8 >= s1.x
+    );
+
+    if (blockingOnVertical.length > 0) {
+      const laneX =
+        entrySide === 'left'
+          ? Math.min(...blockingOnVertical.map((n) => n.x)) - options.colGap * 0.4
+          : Math.max(...blockingOnVertical.map((n) => n.x + n.width)) + options.colGap * 0.4;
+      rawPoints.push({ x: laneX, y: s1.y }, { x: laneX, y: e1.y });
+    } else if (
+      (exitSide === 'bottom' && e1.y >= s1.y) ||
+      (exitSide === 'top' && e1.y <= s1.y)
+    ) {
+      rawPoints.push({ x: s1.x, y: e1.y });
+    } else {
+      const midX = (s1.x + e1.x) / 2;
+      rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+    }
+  }
+
+  rawPoints.push(e1, end);
+  const points = simplifyOrthogonalPoints(rawPoints);
+
+  const labelText = edge.customText ?? edge.branch;
+  let labelPosition: Point | undefined;
+  if (labelText) {
+    if (exitSide === 'right') {
+      labelPosition = { x: start.x + 8, y: start.y - 8 };
+    } else if (exitSide === 'left') {
+      labelPosition = { x: start.x - 28, y: start.y - 8 };
+    } else if (exitSide === 'top') {
+      labelPosition = { x: start.x + 8, y: start.y - 10 };
+    } else {
+      labelPosition = { x: start.x + 8, y: start.y + 16 };
+    }
+  }
+
+  return { points, labelPosition };
+}
+
+function routeOrthogonalEdge__(
+  resolved: ResolvedEdgeEnds,
+  exitSlot: PortSlot,
+  entrySlot: PortSlot,
+  allNodes: LayoutNode[],
+  options: LayoutOptions
+): { points: Point[]; labelPosition?: Point } {
+  const { fromNode: from, toNode: to, edge, exitSide, entrySide } = resolved;
+
+  const start = getSlottedPortPoint(from, exitSide, exitSlot);
+  const end = getSlottedPortPoint(to, entrySide, entrySlot);
+
+  // 複数本が並行する際に中間線も重ならないようスタブ長を段階的にずらす
+  const exitStubDist =
+    options.stubLength + Math.abs(exitSlot.index - (exitSlot.total - 1) / 2) * 6;
+  const entryStubDist =
+    options.stubLength + Math.abs(entrySlot.index - (entrySlot.total - 1) / 2) * 6;
+
+  const s1 = offsetFromPort(start, exitSide, exitStubDist);
+  const e1 = offsetFromPort(end, entrySide, entryStubDist);
+
+  const rawPoints: Point[] = [start, s1];
+
+  const isExitHorizontal = exitSide === 'left' || exitSide === 'right';
+  const isEntryHorizontal = entrySide === 'left' || entrySide === 'right';
+
+  // 戻りループ（下から上へ戻るエッジ）は外側のガターを経由してノード重なりを防ぐ
+  if (to.row <= from.row && from.id !== to.id) {
+    const minCol = Math.min(from.col, to.col);
+    const maxCol = Math.max(from.col, to.col);
+    const relevantNodes = allNodes.filter((n) => n.col >= minCol && n.col <= maxCol);
+    const slotGutterOffset = exitSlot.index * 10;
+
+    if (exitSide === 'right' || entrySide === 'right') {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.5 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else if (exitSide === 'left' || entrySide === 'left') {
+      const minLeft = Math.min(...relevantNodes.map((n) => n.x));
+      const gutterX = Math.max(8, minLeft - options.colGap * 0.5 - slotGutterOffset);
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    } else {
+      const maxRight = Math.max(...relevantNodes.map((n) => n.x + n.width));
+      const gutterX = maxRight + options.colGap * 0.5 + slotGutterOffset;
+      rawPoints.push({ x: gutterX, y: s1.y }, { x: gutterX, y: e1.y });
+    }
+  } else if (isExitHorizontal && isEntryHorizontal) {
+    const midX = (s1.x + e1.x) / 2;
+    rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+  } else if (!isExitHorizontal && !isEntryHorizontal) {
+    const midY = (s1.y + e1.y) / 2;
+    rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+  } else if (isExitHorizontal && !isEntryHorizontal) {
+    if (
+      (exitSide === 'right' && e1.x >= s1.x) ||
+      (exitSide === 'left' && e1.x <= s1.x)
+    ) {
+      rawPoints.push({ x: e1.x, y: s1.y });
+    } else {
+      const midY = (s1.y + e1.y) / 2;
+      rawPoints.push({ x: s1.x, y: midY }, { x: e1.x, y: midY });
+    }
+  } else {
+    if (
+      (exitSide === 'bottom' && e1.y >= s1.y) ||
+      (exitSide === 'top' && e1.y <= s1.y)
+    ) {
+      rawPoints.push({ x: s1.x, y: e1.y });
+    } else {
+      const midX = (s1.x + e1.x) / 2;
+      rawPoints.push({ x: midX, y: s1.y }, { x: midX, y: e1.y });
+    }
+  }
+
+  rawPoints.push(e1, end);
+  const points = simplifyOrthogonalPoints(rawPoints);
+
+  // 分岐ラベルは分散後の出発ポート付近に配置
+  const labelText = edge.customText ?? edge.branch;
+  let labelPosition: Point | undefined;
+  if (labelText) {
+    if (exitSide === 'right') {
+      labelPosition = { x: start.x + 8, y: start.y - 8 };
+    } else if (exitSide === 'left') {
+      labelPosition = { x: start.x - 28, y: start.y - 8 };
+    } else if (exitSide === 'top') {
+      labelPosition = { x: start.x + 8, y: start.y - 10 };
+    } else {
+      labelPosition = { x: start.x + 8, y: start.y + 16 };
+    }
+  }
+
+  return { points, labelPosition };
+}
+
+/**
+ * パース済みダイアグラムから全体の座標・ルーティング結果を生成するエントリーポイント
+ */
+export function computeFlowchartLayout(
+  parsed: ParsedDiagram,
+  userOptions: Partial<LayoutOptions> = {}
+): LayoutResult {
+  const options: LayoutOptions = { ...DEFAULT_LAYOUT_OPTIONS, ...userOptions };
+  const margin = 32;
+
+  if (parsed.nodes.size === 0) {
+    return { width: 320, height: 160, nodes: [], edges: [] };
+  }
+
+  const gridCells = assignGridPositions(parsed.nodes, parsed.edges);
+
+  let maxCol = 0;
+  let maxRow = 0;
+  const measured: MeasuredNode[] = [];
+
+  for (const [id, node] of parsed.nodes) {
+    const cell = gridCells.get(id) ?? { col: 0, row: 0 };
+    const size = computeNodeBoxSize(node, options);
+    maxCol = Math.max(maxCol, cell.col);
+    maxRow = Math.max(maxRow, cell.row);
+    measured.push({
+      ...node,
+      col: cell.col,
+      row: cell.row,
+      width: size.width,
+      height: size.height,
+    });
+  }
+
+  const colWidths = new Array<number>(maxCol + 1).fill(96);
+  const rowHeights = new Array<number>(maxRow + 1).fill(44);
+
+  for (const m of measured) {
+    colWidths[m.col] = Math.max(colWidths[m.col], m.width);
+    rowHeights[m.row] = Math.max(rowHeights[m.row], m.height);
+  }
+
+  const colOffsets = new Array<number>(maxCol + 1).fill(0);
+  const rowOffsets = new Array<number>(maxRow + 1).fill(0);
+
+  let cursorX = margin;
+  for (let c = 0; c <= maxCol; c++) {
+    colOffsets[c] = cursorX;
+    cursorX += colWidths[c] + options.colGap;
+  }
+
+  let cursorY = margin;
+  for (let r = 0; r <= maxRow; r++) {
+    rowOffsets[r] = cursorY;
+    cursorY += rowHeights[r] + options.rowGap;
+  }
+
+  const layoutNodes: LayoutNode[] = measured.map((m) => ({
+    id: m.id,
+    kind: m.kind,
+    label: m.label,
+    state: m.state,
+    href: m.href,
+    target: m.target,
+    col: m.col,
+    row: m.row,
+    width: m.width,
+    height: m.height,
+    x: colOffsets[m.col] + (colWidths[m.col] - m.width) / 2,
+    y: rowOffsets[m.row] + (rowHeights[m.row] - m.height) / 2,
+  }));
+
+  const nodeById = new Map(layoutNodes.map((n) => [n.id, n]));
+
+  // 全エッジの接続辺を先に確定させ、同一辺上のポートスロットを計算
+  /*
+  const resolvedEdges: ResolvedEdgeEnds[] = [];
+  parsed.edges.forEach((edge, idx) => {
+    const fromNode = nodeById.get(edge.from);
+    const toNode = nodeById.get(edge.to);
+    if (!fromNode || !toNode) return;
+
+    const exitSide = resolveDefaultExitSide(fromNode, edge);
+    const entrySide = chooseEntrySide(fromNode, toNode, exitSide);
+    resolvedEdges.push({
+      edgeIndex: idx,
+      edge,
+      fromNode,
+      toNode,
+      exitSide,
+      entrySide,
+    });
+  });
+  */
+
+const edgesByFrom = new Map<string, DiagramEdge[]>();
+for (const edge of parsed.edges) {
+  const list = edgesByFrom.get(edge.from) ?? [];
+  list.push(edge);
+  edgesByFrom.set(edge.from, list);
+}
+
+const resolvedEdges: ResolvedEdgeEnds[] = [];
+parsed.edges.forEach((edge, idx) => {
+  const fromNode = nodeById.get(edge.from);
+  const toNode = nodeById.get(edge.to);
+  if (!fromNode || !toNode) return;
+
+  const exitSide = resolveDefaultExitSide(fromNode, edge, edgesByFrom.get(edge.from));
+  const entrySide = chooseEntrySide(fromNode, toNode, exitSide);
+  resolvedEdges.push({
+    edgeIndex: idx,
+    edge,
+    fromNode,
+    toNode,
+    exitSide,
+    entrySide,
+  });
+});
+
+  const { exitSlots, entrySlots } = buildPortSlotMap(resolvedEdges);
+  const defaultSlot: PortSlot = { index: 0, total: 1 };
+
+  const layoutEdges: LayoutEdge[] = resolvedEdges.map((resolved) => {
+    const exitSlot = exitSlots.get(resolved.edgeIndex) ?? defaultSlot;
+    const entrySlot = entrySlots.get(resolved.edgeIndex) ?? defaultSlot;
+    const routed = routeOrthogonalEdge(
+      resolved,
+      exitSlot,
+      entrySlot,
+      layoutNodes,
+      options
+    );
+
+    return {
+      ...resolved.edge,
+      key: `${resolved.edge.from}->${resolved.edge.to}#${resolved.edgeIndex}`,
+      points: routed.points,
+      labelPosition: routed.labelPosition,
+    };
+  });
+
+  let totalWidth = cursorX - options.colGap + margin;
+  let totalHeight = cursorY - options.rowGap + margin;
+
+  for (const edge of layoutEdges) {
+    for (const pt of edge.points) {
+      totalWidth = Math.max(totalWidth, pt.x + margin);
+      totalHeight = Math.max(totalHeight, pt.y + margin);
+    }
+  }
+
+  return {
+    width: Math.ceil(totalWidth),
+    height: Math.ceil(totalHeight),
+    nodes: layoutNodes,
+    edges: layoutEdges,
+  };
+}
+
+```
+
+
+##############################################
+### ./src/flowchart/parsers/flowchartJs.ts 
+##############################################
+
+```ts:./src/flowchart/parsers/flowchartJs.ts
+
+import type {
+  DiagramEdge,
+  DiagramNode,
+  DiagramParser,
+  EdgeHighlightStyle,
+  ParsedDiagram,
+  PortSide,
+  SymbolKind,
+} from '../types';
+
+const VALID_KINDS: ReadonlySet<string> = new Set<SymbolKind>([
+  'start',
+  'end',
+  'operation',
+  'inputoutput',
+  'input',
+  'output',
+  'subroutine',
+  'condition',
+  'parallel',
+]);
+
+const VALID_SIDES: ReadonlySet<string> = new Set<PortSide>([
+  'top',
+  'bottom',
+  'left',
+  'right',
+]);
+
+export function parseFlowchartJs(source: string): ParsedDiagram {
+  const nodes = new Map<string, DiagramNode>();
+  const edges: DiagramEdge[] = [];
+  const highlightLines: string[] = [];
+
+  const logicalLines: string[] = [];
+  for (const rawLine of source.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+
+    const isNewStatement =
+      trimmed.includes('=>') ||
+      trimmed.includes('->') ||
+      trimmed.includes('@>');
+
+    if (
+      !isNewStatement &&
+      logicalLines.length > 0 &&
+      logicalLines[logicalLines.length - 1].includes('=>')
+    ) {
+      logicalLines[logicalLines.length - 1] += '\n' + trimmed;
+    } else {
+      logicalLines.push(trimmed);
+    }
+  }
+
+  for (const line of logicalLines) {
+    if (line.includes('=>')) {
+      const arrowIdx = line.indexOf('=>');
+      const id = line.slice(0, arrowIdx).trim();
+      const rest = line.slice(arrowIdx + 2);
+
+      const linkIdxInRest = rest.indexOf(':>');
+      const colonIdx = rest.indexOf(':');
+      const hasLabelColon =
+        colonIdx >= 0 && (linkIdxInRest < 0 || colonIdx < linkIdxInRest);
+
+      const rawKind = (
+        hasLabelColon
+          ? rest.slice(0, colonIdx)
+          : linkIdxInRest >= 0
+            ? rest.slice(0, linkIdxInRest)
+            : rest
+      ).trim();
+
+      const kind: SymbolKind = VALID_KINDS.has(rawKind)
+        ? (rawKind as SymbolKind)
+        : 'operation';
+
+      const body = hasLabelColon
+        ? rest.slice(colonIdx + 1).trim()
+        : linkIdxInRest >= 0
+          ? rest.slice(linkIdxInRest).trim()
+          : '';
+
+      const linkIdx = body.indexOf(':>');
+      const textWithState = linkIdx >= 0 ? body.slice(0, linkIdx) : body;
+      const linkPart = linkIdx >= 0 ? body.slice(linkIdx + 2).trim() : undefined;
+
+      const pipeIdx = textWithState.indexOf('|');
+      const rawLabel =
+        pipeIdx >= 0 ? textWithState.slice(0, pipeIdx) : textWithState;
+      const state =
+        pipeIdx >= 0 ? textWithState.slice(pipeIdx + 1).trim() : undefined;
+
+      const isBlank = Boolean(linkPart?.endsWith('[blank]'));
+      const href = linkPart?.replace(/\[blank\]$/, '').trim() || undefined;
+
+      const defaultLabel =
+        kind === 'start' ? 'Start' : kind === 'end' ? 'End' : id;
+      const resolvedLabel =
+        rawLabel.replace(/\\n/g, '\n').trim() || defaultLabel;
+
+      if (id) {
+        nodes.set(id, {
+          id,
+          kind,
+          label: resolvedLabel,
+          state: state || undefined,
+          href,
+          target: isBlank ? '_blank' : undefined,
+        });
+      }
+    } else if (line.includes('@>')) {
+      highlightLines.push(line);
+    } else if (line.includes('->')) {
+      const chain = line
+        .split('->')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (let i = 0; i < chain.length - 1; i++) {
+        const parsedFrom = parseEndpoint(chain[i]);
+        const parsedTo = parseEndpoint(chain[i + 1]);
+        edges.push({
+          from: parsedFrom.id,
+          to: parsedTo.id,
+          branch: parsedFrom.branch,
+          customText: parsedFrom.customText,
+          side: parsedFrom.side,
+        });
+      }
+    }
+  }
+
+  for (const hLine of highlightLines) {
+    applyHighlightChain(hLine, edges);
+  }
+
+  return { nodes, edges };
+}
+
+function parseEndpoint(token: string): {
+  id: string;
+  branch?: string;
+  customText?: string;
+  side?: PortSide;
+} {
+  const match = token.match(/^([^\s(]+)(?:\(([^)]+)\))?$/);
+  if (!match) return { id: token };
+
+  const [, id, specStr] = match;
+  if (!specStr) return { id };
+
+  const parts = specStr.split(',').map((s) => s.trim());
+  let side: PortSide | undefined;
+  let branch: string | undefined;
+  let customText: string | undefined;
+
+  for (const part of parts) {
+    if (VALID_SIDES.has(part)) {
+      side = part as PortSide;
+    } else if (part.includes('@')) {
+      const [b, custom] = part.split('@');
+      branch = b.trim() || undefined;
+      customText = custom.trim() || undefined;
+    } else if (part) {
+      branch = part;
+    }
+  }
+
+  return { id, branch, customText, side };
+}
+
+function applyHighlightChain(line: string, edges: DiagramEdge[]): void {
+  const segments = line
+    .split('@>')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length < 2) return;
+
+  const parsedSegments = segments.map(parseHighlightSegment);
+
+  for (let i = 0; i < parsedSegments.length - 1; i++) {
+    const fromSeg = parsedSegments[i];
+    const toSeg = parsedSegments[i + 1];
+    const style = toSeg.style;
+    if (!style) continue;
+
+    const matched = edges.filter(
+      (e) =>
+        e.from === fromSeg.id &&
+        e.to === toSeg.id &&
+        (!fromSeg.branch || e.branch === fromSeg.branch)
+    );
+
+    if (matched.length > 0) {
+      for (const edge of matched) {
+        edge.style = { ...edge.style, ...style };
+      }
+    } else {
+      edges.push({
+        from: fromSeg.id,
+        to: toSeg.id,
+        branch: fromSeg.branch,
+        side: fromSeg.side,
+        style,
+      });
+    }
+  }
+}
+
+function parseHighlightSegment(segment: string): {
+  id: string;
+  branch?: string;
+  side?: PortSide;
+  style?: EdgeHighlightStyle;
+} {
+  const jsonStart = segment.indexOf('({');
+  let head = segment;
+  let jsonStr: string | undefined;
+
+  if (jsonStart >= 0 && segment.endsWith(')')) {
+    head = segment.slice(0, jsonStart).trim();
+    jsonStr = segment.slice(jsonStart + 1, -1).trim();
+  }
+
+  const endpoint = parseEndpoint(head);
+  const style = jsonStr ? parseJsonStyle(jsonStr) : undefined;
+
+  return {
+    id: endpoint.id,
+    branch: endpoint.branch,
+    side: endpoint.side,
+    style,
+  };
+}
+
+function parseJsonStyle(raw: string): EdgeHighlightStyle | undefined {
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const style: EdgeHighlightStyle = {};
+
+    if (typeof obj.stroke === 'string') {
+      style.stroke = obj.stroke;
+    }
+    const rawWidth = obj['stroke-width'] ?? obj.strokeWidth;
+    if (typeof rawWidth === 'number') {
+      style.strokeWidth = rawWidth;
+    } else if (typeof rawWidth === 'string' && !Number.isNaN(Number(rawWidth))) {
+      style.strokeWidth = Number(rawWidth);
+    }
+    const rawDash = obj['stroke-dasharray'] ?? obj.strokeDasharray;
+    if (typeof rawDash === 'string') {
+      style.strokeDasharray = rawDash;
+    }
+
+    return Object.keys(style).length > 0 ? style : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const flowchartJsParser: DiagramParser = {
+  id: 'flowchartjs',
+  name: 'flowchart.js 標準構文',
+  description: '従来の node=>type: label と node1->node2 を使う互換構文',
+  detect(source: string): boolean {
+    return /=>/.test(source) || /@>/.test(source);
+  },
+  parse: parseFlowchartJs,
+};
+
+```
+
+
+##############################################
+### ./src/flowchart/parsers/flowLite.ts 
+##############################################
+
+```ts:./src/flowchart/parsers/flowLite.ts
+
+import type {
+  DiagramEdge,
+  DiagramNode,
+  DiagramParser,
+  EdgeHighlightStyle,
+  ParsedDiagram,
+  PortSide,
+  SymbolKind,
+} from '../types';
+
+const VALID_SIDES: ReadonlySet<string> = new Set<PortSide>([
+  'top',
+  'bottom',
+  'left',
+  'right',
+]);
+
+interface PendingPillNode {
+  id: string;
+  explicitKind?: SymbolKind;
+}
+
+/**
+ * FlowLite DSL パーサー
+ * 例:
+ *   st([開始]) #past -> op1[データ取得] #current -> cond{在庫あり？}
+ *   cond -- yes:在庫OK --> ship[出荷] #approved -> ed([完了])
+ *   cond -- no:欠品 @right --> back[入荷待ち] #request -> ed
+ *   st -> op1 -> cond -> ship -> ed !#16a34a,4
+ */
+export function parseFlowLite(source: string): ParsedDiagram {
+  const nodes = new Map<string, DiagramNode>();
+  const edges: DiagramEdge[] = [];
+  const pillNodes: PendingPillNode[] = [];
+  const highlightLines: Array<{ chainText: string; style: EdgeHighlightStyle }> = [];
+
+  for (const rawLine of source.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+
+    // 末尾のパス強調指定（例: "a -> b -> c !red,4,dashed"）を抽出
+    const { bodyLine, highlightStyle } = extractTrailingHighlight(line);
+    if (!bodyLine) continue;
+
+    // 矢印（-> または -->）でチェーン要素とコネクタラベルに分割
+    const tokens = tokenizeChainLine(bodyLine);
+
+    if (tokens.nodes.length === 1) {
+      // 単体ノード定義行（例: "op1[データ処理] #current @https://example.com"）
+      registerNodeToken(tokens.nodes[0], nodes, pillNodes);
+      continue;
+    }
+
+    const stepNodeIds: string[] = [];
+    for (const nodeToken of tokens.nodes) {
+      const id = registerNodeToken(nodeToken, nodes, pillNodes);
+      if (id) stepNodeIds.push(id);
+    }
+
+    if (highlightStyle && stepNodeIds.length >= 2) {
+      highlightLines.push({ chainText: bodyLine, style: highlightStyle });
+    }
+
+    for (let i = 0; i < stepNodeIds.length - 1; i++) {
+      const fromId = stepNodeIds[i];
+      const toId = stepNodeIds[i + 1];
+      const connector = tokens.connectors[i] ?? {};
+
+      // すでに同一エッジがあり、今回はパス強調専用の行である場合はスタイルのみマージ
+      const existing = edges.find(
+        (e) =>
+          e.from === fromId &&
+          e.to === toId &&
+          (!connector.branch || e.branch === connector.branch)
+      );
+
+      if (existing && highlightStyle && !connector.branch && !connector.side) {
+        existing.style = { ...existing.style, ...highlightStyle };
+      } else if (!existing) {
+        edges.push({
+          from: fromId,
+          to: toId,
+          branch: connector.branch,
+          customText: connector.customText,
+          side: connector.side,
+          style: highlightStyle ? { ...highlightStyle } : undefined,
+        });
+      } else if (highlightStyle) {
+        existing.style = { ...existing.style, ...highlightStyle };
+      }
+    }
+  }
+
+  // ([...]) で定義されたピル型ノードについて、出次数0なら 'end'、それ以外は 'start' に確定
+  const outgoingCount = new Map<string, number>();
+  for (const edge of edges) {
+    outgoingCount.set(edge.from, (outgoingCount.get(edge.from) ?? 0) + 1);
+  }
+  for (const pill of pillNodes) {
+    if (pill.explicitKind) continue;
+    const node = nodes.get(pill.id);
+    if (!node) continue;
+    const out = outgoingCount.get(pill.id) ?? 0;
+    node.kind = out === 0 ? 'end' : 'start';
+  }
+
+  return { nodes, edges };
+}
+
+/**
+ * 行末の " !color,width,dashed" を分離する
+ */
+function extractTrailingHighlight(line: string): {
+  bodyLine: string;
+  highlightStyle?: EdgeHighlightStyle;
+} {
+  // 括弧内の "!" を誤検知しないよう、最後の閉じ括弧または矢印以降にある " !" を探す
+  const match = line.match(/^(.*?)\s+!([^\s]+)\s*$/);
+  if (!match) return { bodyLine: line };
+
+  const [, bodyLine, spec] = match;
+  const parts = spec.split(',').map((s) => s.trim()).filter(Boolean);
+  const style: EdgeHighlightStyle = {};
+
+  for (const part of parts) {
+    if (part === 'dashed' || part === 'dash') {
+      style.strokeDasharray = '6 4';
+    } else if (part === 'dotted' || part === 'dot') {
+      style.strokeDasharray = '2 4';
+    } else if (/^\d+(\.\d+)?$/.test(part)) {
+      style.strokeWidth = Number(part);
+    } else {
+      style.stroke = part;
+    }
+  }
+
+  return {
+    bodyLine: bodyLine.trim(),
+    highlightStyle: Object.keys(style).length > 0 ? style : undefined,
+  };
+}
+
+interface ParsedConnector {
+  branch?: string;
+  customText?: string;
+  side?: PortSide;
+}
+
+/**
+ * "a([開始]) -- yes:OK @right --> b{判定} -> c[完了]" のような行を
+ * ノードトークン配列とコネクタ配列に分解する
+ */
+function tokenizeChainLine(line: string): {
+  nodes: string[];
+  connectors: ParsedConnector[];
+} {
+  const nodes: string[] = [];
+  const connectors: ParsedConnector[] = [];
+
+  // コネクタパターン:
+  // 1) "-- ラベル等 -->" 形式
+  // 2) "->" または "-->" 形式
+  const connectorRegex = /\s*(?:--\s*(.+?)\s*-->|-->|->)\s*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = connectorRegex.exec(line)) !== null) {
+    const nodePart = line.slice(lastIndex, match.index).trim();
+    if (nodePart) nodes.push(nodePart);
+
+    const rawLabel = match[1]?.trim();
+    connectors.push(parseConnectorLabel(rawLabel));
+    lastIndex = match.index + match[0].length;
+  }
+
+  const tail = line.slice(lastIndex).trim();
+  if (tail) nodes.push(tail);
+
+  return { nodes, connectors };
+}
+
+/**
+ * コネクタ内の "yes:在庫OK @right" や "no"、"@left" を解析する
+ */
+function parseConnectorLabel(raw?: string): ParsedConnector {
+  if (!raw) return {};
+
+  let rest = raw;
+  let side: PortSide | undefined;
+
+  // "@right" などのポート方向指定を抽出
+  const sideMatch = rest.match(/(?:^|\s)@(top|bottom|left|right)(?=\s|$)/i);
+  if (sideMatch) {
+    const candidate = sideMatch[1].toLowerCase();
+    if (VALID_SIDES.has(candidate)) {
+      side = candidate as PortSide;
+      rest = (
+        rest.slice(0, sideMatch.index) +
+        rest.slice((sideMatch.index ?? 0) + sideMatch[0].length)
+      ).trim();
+    }
+  }
+
+  if (!rest) return { side };
+
+  // "yes:在庫OK" のようにコロンがあれば 左側を分岐キー、右側を表示ラベルにする
+  const colonIdx = rest.indexOf(':');
+  if (colonIdx >= 0) {
+    const branch = rest.slice(0, colonIdx).trim() || undefined;
+    const customText = rest.slice(colonIdx + 1).trim() || undefined;
+    return { branch, customText, side };
+  }
+
+  return { branch: rest, side };
+}
+
+/**
+ * ノードトークン（例: "cond{在庫あり？} #current @https://example.com[blank]"）を解析して登録
+ */
+function registerNodeToken(
+  token: string,
+  nodes: Map<string, DiagramNode>,
+  pillNodes: PendingPillNode[]
+): string {
+  // 末尾の修飾子（#state や @url[blank]）を括弧の外側から切り離す
+  let core = token.trim();
+  let state: string | undefined;
+  let href: string | undefined;
+  let target: string | undefined;
+
+  // リンク修飾子（@http... または @/...）を抽出
+  const linkMatch = core.match(/\s+@((?:https?:\/\/|\/)[^\s]+)\s*$/);
+  if (linkMatch) {
+    const rawUrl = linkMatch[1];
+    if (rawUrl.endsWith('[blank]')) {
+      href = rawUrl.slice(0, -'[blank]'.length);
+      target = '_blank';
+    } else {
+      href = rawUrl;
+    }
+    core = core.slice(0, linkMatch.index).trim();
+  }
+
+  // 状態修飾子（#past, #current, #approved 等）を抽出
+  const stateMatch = core.match(/\s+#([a-zA-Z0-9_-]+)\s*$/);
+  if (stateMatch) {
+    state = stateMatch[1];
+    core = core.slice(0, stateMatch.index).trim();
+  }
+
+  // ID と図形括弧の解析
+  const parsedShape = parseNodeShapeAndLabel(core);
+  const { id, kind, label, isPill } = parsedShape;
+  if (!id) return '';
+
+  const existing = nodes.get(id);
+  if (existing) {
+    // 2回目以降の参照でラベルや状態が追記されていればマージ
+    if (parsedShape.hasExplicitShape) {
+      existing.kind = kind;
+      existing.label = label;
+    }
+    if (state) existing.state = state;
+    if (href) {
+      existing.href = href;
+      existing.target = target;
+    }
+  } else {
+    nodes.set(id, {
+      id,
+      kind,
+      label: label || id,
+      state,
+      href,
+      target,
+    });
+    if (isPill) {
+      pillNodes.push({ id });
+    }
+  }
+
+  return id;
+}
+
+function parseNodeShapeAndLabel(core: string): {
+  id: string;
+  kind: SymbolKind;
+  label: string;
+  hasExplicitShape: boolean;
+  isPill: boolean;
+} {
+  // 1. ピル型: id([ラベル])
+  let m = core.match(/^([a-zA-Z0-9_-]+)\(\[([\s\S]*)\]\)$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'start',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: true,
+    };
+  }
+
+  // 2. サブルーチン（二重枠）: id[[ラベル]]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[\[([\s\S]*)\]\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'subroutine',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 3. 並列処理: id[=ラベル=]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[=([\s\S]*)=\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'parallel',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 4. 入出力（平行四辺形）: id[/ラベル/]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[\/([\s\S]*)\/\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'inputoutput',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 5. 入力（台形）: id[/ラベル\]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[\/([\s\S]*)\\\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'input',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 6. 出力（台形）: id[\ラベル/]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[\\([\s\S]*)\/\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'output',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 7. 条件分岐（ひし形）: id{ラベル}
+  m = core.match(/^([a-zA-Z0-9_-]+)\{([\s\S]*)\}$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'condition',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 8. 通常処理（長方形）: id[ラベル]
+  m = core.match(/^([a-zA-Z0-9_-]+)\[([\s\S]*)\]$/);
+  if (m) {
+    return {
+      id: m[1],
+      kind: 'operation',
+      label: m[2].replace(/\\n/g, '\n').trim(),
+      hasExplicitShape: true,
+      isPill: false,
+    };
+  }
+
+  // 9. 括弧なし参照（既存ノードの再利用、または未定義ならデフォルト operation）
+  return {
+    id: core,
+    kind: 'operation',
+    label: core,
+    hasExplicitShape: false,
+    isPill: false,
+  };
+}
+
+export const flowLiteParser: DiagramParser = {
+  id: 'flowlite',
+  name: 'FlowLite（直感インライン構文）',
+  description: 'st([開始]) -> op[処理] -> cond{判定} のように括弧で形を表し、1行で繋げられる新構文',
+  detect(source: string): boolean {
+    if (/=>/.test(source)) return false;
+    return /[a-zA-Z0-9_-]+(\(\[|\[\[|\[\/|\[\\|\[=|\{|\[)/.test(source) || /-->/.test(source);
+  },
+  parse: parseFlowLite,
+};
+
+```
+
+
+##############################################
+### ./src/flowchart/parsers/index.ts 
+##############################################
+
+```ts:./src/flowchart/parsers/index.ts
+
+import type { DiagramParser, DslFormat, ParsedDiagram } from '../types';
+import { flowchartJsParser } from './flowchartJs';
+import { flowLiteParser } from './flowLite';
+
+export const DIAGRAM_PARSERS: readonly DiagramParser[] = [
+  flowLiteParser,
+  flowchartJsParser,
+];
+
+const PARSER_MAP = new Map<Exclude<DslFormat, 'auto'>, DiagramParser>(
+  DIAGRAM_PARSERS.map((p) => [p.id, p])
+);
+
+/**
+ * 入力コードから最適なパーサーを自動判定する
+ */
+export function detectDslFormat(source: string): Exclude<DslFormat, 'auto'> {
+  for (const parser of DIAGRAM_PARSERS) {
+    if (parser.detect(source)) {
+      return parser.id;
+    }
+  }
+  return 'flowchartjs';
+}
+
+/**
+ * 指定されたフォーマット（デフォルトは自動判定）でDSLをパースする
+ */
+export function parseDiagram(
+  source: string,
+  format: DslFormat = 'auto'
+): { diagram: ParsedDiagram; resolvedFormat: Exclude<DslFormat, 'auto'> } {
+  const resolvedFormat = format === 'auto' ? detectDslFormat(source) : format;
+  const parser = PARSER_MAP.get(resolvedFormat) ?? flowchartJsParser;
+  return {
+    diagram: parser.parse(source),
+    resolvedFormat,
+  };
+}
+
+```
+
+
+##############################################
+### ./src/flowchart/samples.ts 
+##############################################
+
+```ts:./src/flowchart/samples.ts
+
+import type { DslFormat } from './types';
+
+export interface FlowchartSample {
+  id: string;
+  format: Exclude<DslFormat, 'auto'>;
+  title: string;
+  description: string;
+  code: string;
+}
+
+const FLOWLITE_BASIC: FlowchartSample = {
+  id: 'fl-basic',
+  format: 'flowlite',
+  title: '[FlowLite] 1. 基本フローとループ（超シンプル記法）',
+  description: '括弧で形を指定しながら1行で繋げられます。([開始]) と ([終了]) は自動判別されます。',
+  code: `st([開始]) #past -> op1[データ読込] #current -> cond{有効データ？}
+cond -- yes --> ed([完了])
+cond -- no --> op1`,
+};
+
+const FLOWLITE_ORDER_HIGHLIGHT: FlowchartSample = {
+  id: 'fl-highlight',
+  format: 'flowlite',
+  title: '[FlowLite] 2. 注文フロー & パス強調・カスタムラベル',
+  description: 'yes:在庫OK のように分岐ラベルを書き、末尾の !色,太さ,dashed で経路を強調します。',
+  code: `st([注文受信]) #past -> stock{在庫あり？}
+
+stock -- yes:在庫OK --> pay{決済成功？}
+stock -- no:欠品 @right --> backorder[入荷待ち登録] #request -> ed([処理終了])
+
+pay -- yes:決済完了 --> ship[出荷手配] #approved -> ed
+pay -- no:エラー @right --> cancel[注文キャンセル] #invalid -> ed
+
+# 正常ルートを緑の太線で強調
+st -> stock -> pay -> ship -> ed !#16a34a,4
+# エラー分岐を赤の破線で強調
+pay -- no --> cancel !#dc2626,3,dashed`,
+};
+
+const FLOWLITE_ALL_SHAPES: FlowchartSample = {
+  id: 'fl-shapes',
+  format: 'flowlite',
+  title: '[FlowLite] 3. 全9種類の図形 & 並列処理・外部リンク',
+  description: '[/入力\\], [/入出力/], [[サブルーチン]], [=並列=], [\\出力/] と @URL[blank] を網羅しています。',
+  code: `st([Start]) @https://solidjs.com[blank] -> inp[/ユーザー入力\\] -> io[/API 通信/] -> op[データ整形] -> sub[[共通検証]] -> cond{正常？}
+cond -- yes --> para[=並列ジョブ=]
+cond -- no @right --> out[\\レポート出力/] -> ed([End]) @https://vite.dev[blank]
+para -- path1 @bottom --> out
+para -- path2 @right --> op`,
+};
+
+const ORIGINAL_1: FlowchartSample = {
+  id: 'original_1',
+  format: 'flowchartjs',
+  title: '[flowchart.js] ORIGINAL 1',
+  description: '従来の flowchart.js 構文（全図形・並列分岐・ループ）',
+  code: `st=>start: Start:>http://google.com[blank]
+e=>end:>http://google.com
+op1=>operation: My Operation
+sub1=>subroutine: My Subroutine
+cond=>condition: Yes
+or No?:>http://google.com
+io=>inputoutput: catch something...
+para=>parallel: parallel tasks
+in=>input: some in
+out=>output: some out
+
+st->op1->cond
+cond(yes)->io->e
+cond(no)->para
+para(path1, bottom)->sub1(right)->op1
+para(path2, top)->op1
+para(path3, right)->in->out->e`,
+};
+
+const ORIGINAL_2: FlowchartSample = {
+  id: 'original_2',
+  format: 'flowchartjs',
+  title: '[flowchart.js] ORIGINAL 2',
+  description: '従来の flowchart.js 構文（flowstate 状態配色）',
+  code: `st=>start: Start|past:>http://google.com[blank]
+e=>end: End|future:>http://google.com
+op1=>operation: My Operation|past
+op2=>operation: Stuff|current
+sub1=>subroutine: My Subroutine|invalid
+cond=>condition: Yes
+or No?|approved:>http://google.com
+c2=>condition: Good idea|rejected
+io=>inputoutput: catch something...|future
+
+st->op1(right)->cond
+cond(yes, right)->c2
+cond(no)->sub1(left)->op1
+c2(yes)->io->e
+c2(no)->op2->e`,
+};
+
+const ORIGINAL_3: FlowchartSample = {
+  id: 'original_3',
+  format: 'flowchartjs',
+  title: '[flowchart.js] ORIGINAL 3',
+  description: '従来の flowchart.js 構文（カスタム分岐ラベル・外部リンク）',
+  code: `st=>start: Need something to be translated!:>https://localistars.com[blank]
+e=>end: Be happy!:>https://youtu.be
+cond=>condition: Are you a client
+or a translator?
+subc=>subroutine: Why should you choose a localistar?:>https://localistars.com
+subt=>subroutine: Why should you become a localistar?:>https://localistars.com
+op=>operation: Check out how it works!:>https://localistars.com
+io=>inputoutput: Work together with your partner!:>https://localistars.app
+
+st->cond
+cond(no@client)->subc->op
+cond(yes@translator)->subt->op
+op->io->e`,
+};
+
+export const FLOWCHART_SAMPLES: readonly FlowchartSample[] = [
+  FLOWLITE_BASIC,
+  FLOWLITE_ORDER_HIGHLIGHT,
+  FLOWLITE_ALL_SHAPES,
+  ORIGINAL_1,
+  ORIGINAL_2,
+  ORIGINAL_3,
+];
+
+```
+
+
+##############################################
+### ./src/flowchart/types.ts 
+##############################################
+
+```ts:./src/flowchart/types.ts
+
+export type SymbolKind =
+  | 'start'
+  | 'end'
+  | 'operation'
+  | 'inputoutput'
+  | 'input'
+  | 'output'
+  | 'subroutine'
+  | 'condition'
+  | 'parallel';
+
+export type PortSide = 'top' | 'bottom' | 'left' | 'right';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface DiagramNode {
+  id: string;
+  kind: SymbolKind;
+  label: string;
+  state?: string;
+  href?: string;
+  target?: string;
+}
+
+export interface EdgeHighlightStyle {
+  stroke?: string;
+  strokeWidth?: number;
+  strokeDasharray?: string;
+}
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  branch?: string;
+  customText?: string;
+  side?: PortSide;
+  style?: EdgeHighlightStyle;
+}
+
+export interface ParsedDiagram {
+  nodes: Map<string, DiagramNode>;
+  edges: DiagramEdge[];
+}
+
+export type DslFormat = 'auto' | 'flowlite' | 'flowchartjs';
+
+export interface DiagramParser {
+  readonly id: Exclude<DslFormat, 'auto'>;
+  readonly name: string;
+  readonly description: string;
+  detect(source: string): boolean;
+  parse(source: string): ParsedDiagram;
+}
+
+export interface LayoutOptions {
+  paddingX: number;
+  paddingY: number;
+  colGap: number;
+  rowGap: number;
+  fontSize: number;
+  lineHeight: number;
+  fontFamily: string;
+  stubLength: number;
+}
+
+export interface LayoutNode extends DiagramNode {
+  col: number;
+  row: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface LayoutEdge extends DiagramEdge {
+  key: string;
+  points: Point[];
+  labelPosition?: Point;
+}
+
+export interface LayoutResult {
+  width: number;
+  height: number;
+  nodes: LayoutNode[];
+  edges: LayoutEdge[];
+}
+
+```
+
+
+##############################################
+### ./src/index.tsx 
+##############################################
+
+```tsx:./src/index.tsx
+
+/* @refresh reload */
+import { render } from '@solidjs/web'
+import App from './App.tsx'
+
+const root = document.getElementById('root')
+
+render(() => <App />, root!)
+
+```
+
+
+##############################################
+### ./tsconfig.app.json 
+##############################################
+
+```json:./tsconfig.app.json
+
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "module": "esnext",
+    "lib": ["ES2023", "DOM"],
+    "types": ["vite/client"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+
+```
+
+
+##############################################
+### ./tsconfig.json 
+##############################################
+
+```json:./tsconfig.json
+
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
+```
+
+
+##############################################
+### ./tsconfig.node.json 
+##############################################
+
+```json:./tsconfig.node.json
+
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "module": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["vite.config.ts"]
+}
+
+```
+
+
+##############################################
+### ./vite.config.ts 
+##############################################
+
+```ts:./vite.config.ts
+
+import solid from '@solidjs/vite-plugin'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [solid()],
+})
+
+```
+
+
