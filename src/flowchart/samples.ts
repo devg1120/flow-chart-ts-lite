@@ -8,6 +8,51 @@ export interface FlowchartSample {
   code: string;
 }
 
+const COMP_FLOWLITE: FlowchartSample = {
+  id: 'comp1',
+  format: 'flowlite',
+  title: '[FlowLite] 同一フローの書き比べサンプル',
+  description: '括弧で形を指定しながら1行で繋げられます。([開始]) と ([終了]) は自動判別されます。',
+  code: `
+st([注文受信]) #past -> stock{在庫あり？}
+
+stock -- yes:在庫OK --> pay{決済成功？}
+stock -- no:欠品 @right --> backorder[入荷待ち登録] #request -> ed([処理終了])
+
+pay -- yes:決済完了 --> ship[出荷手配] #approved -> ed
+pay -- no:エラー @right --> cancel[注文キャンセル] #invalid -> ed
+
+st -> stock -> pay -> ship -> ed !#16a34a,4
+pay -- no --> cancel !#dc2626,3,dashed
+  `,
+};
+
+const COMP_FLOWCHART: FlowchartSample = {
+  id: 'comp2',
+  format: 'flowchartjs',
+  title: '[Flowchartjs] 同一フローの書き比べサンプル',
+  description: '括弧で形を指定しながら1行で繋げられます。([開始]) と ([終了]) は自動判別されます。',
+  code: `
+st=>start: 注文受信|past
+stock=>condition: 在庫あり？
+pay=>condition: 決済成功？
+ship=>operation: 出荷手配|approved
+backorder=>operation: 入荷待ち登録|request
+cancel=>operation: 注文キャンセル|invalid
+ed=>end: 処理終了
+
+st->stock
+stock(yes@在庫OK)->pay
+stock(no@欠品, right)->backorder->ed
+pay(yes@決済完了)->ship->ed
+pay(no@エラー, right)->cancel->ed
+
+st@>stock({"stroke":"#16a34a","stroke-width":4})@>pay({"stroke":"#16a34a","stroke-width":4})@>ship({"stroke":"#16a34a","stroke-width":4})@>ed({"stroke":"#16a34a","stroke-width":4})
+pay(no)@>cancel({"stroke":"#dc2626","stroke-width":3,"stroke-dasharray":"6 4"})
+  `,
+};
+
+
 const FLOWLITE_BASIC: FlowchartSample = {
   id: 'fl-basic',
   format: 'flowlite',
@@ -274,6 +319,8 @@ op1(right)->done`,
 };
 
 export const FLOWCHART_SAMPLES: readonly FlowchartSample[] = [
+  COMP_FLOWCHART,
+  COMP_FLOWLITE,
   FLOWLITE_BASIC,
   FLOWLITE_ORDER_HIGHLIGHT,
   FLOWLITE_ALL_SHAPES,

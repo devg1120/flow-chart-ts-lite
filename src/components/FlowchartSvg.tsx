@@ -1,6 +1,4 @@
-
-// ファイル先頭の import を以下に更新
-import { For, Show, createEffect, createMemo, createUniqueId } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, createUniqueId } from 'solid-js';
 
 import type { JSX } from '@solidjs/web';
 import { computeFlowchartLayout } from '../flowchart/layout';
@@ -13,17 +11,21 @@ import type {
   Point,
 } from '../flowchart/types';
 
-// FlowchartSvgProps に format と onFormatDetected を追加
+export interface NodeVisualStyle {
+  fill: string;
+  stroke: string;
+  textColor: string;
+  strokeWidth?: number;
+}
+
 export interface FlowchartSvgProps {
   /** DSL テキスト */
   code: string;
   /** DSL フォーマット指定（デフォルト: 'auto' 自動判定） */
   format?: DslFormat;
-  /** 自動判定されたフォーマットを通知するコールバック */
-  onFormatDetected?: (format: Exclude<DslFormat, 'auto'>) => void;
   /** レイアウト計算オプションの上書き */
   layoutOptions?: Partial<LayoutOptions>;
-  /** 状態名（|past, |current 等）ごとのカスタム配色 */
+  /** 状態名（|past, #current 等）ごとのカスタム配色 */
   flowstates?: Record<string, Partial<NodeVisualStyle>>;
   /** 線の基本色 */
   lineColor?: string;
@@ -40,7 +42,6 @@ export interface FlowchartSvgProps {
   /** SVG 要素に付与するクラス名 */
   class?: string;
 }
-
 
 const DEFAULT_BASE_STYLE: Required<NodeVisualStyle> = {
   fill: '#ffffff',
@@ -73,6 +74,7 @@ function resolveNodeStyle(
     strokeWidth: custom?.strokeWidth ?? builtin?.strokeWidth ?? DEFAULT_BASE_STYLE.strokeWidth,
   };
 }
+
 interface NodeShapeProps {
   node: LayoutNode;
   style: Required<NodeVisualStyle>;
@@ -85,165 +87,9 @@ function NodeShape(props: NodeShapeProps): JSX.Element {
   const stroke = () => props.style.stroke;
   const sw = () => props.style.strokeWidth;
 
-  switch (props.node.kind) {
-    case 'start':
-    case 'end': {
-      // ピル型（左右が半円の角丸長方形）
-      const radius = () => Math.min(h() / 2, 24);
-      return (
-        <rect
-          x={0}
-          y={0}
-          width={w()}
-          height={h()}
-          rx={radius()}
-          ry={radius()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-        />
-      );
-    }
-
-    case 'condition': {
-      // ひし形（上・右・下・左の4頂点）
-      const pts = () =>
-        `${w() / 2},0 ${w()},${h() / 2} ${w() / 2},${h()} 0,${h() / 2}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'inputoutput': {
-      // 平行四辺形（右上へ傾いた左右辺）
-      const skew = () => Math.min(18, w() * 0.16);
-      const pts = () =>
-        `${skew()},0 ${w()},0 ${w() - skew()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'input': {
-      // 上辺が右上がりに傾斜した台形（flowchart.js の input 形状）
-      const slant = () => Math.min(12, h() * 0.24);
-      const pts = () =>
-        `0,${slant()} ${w()},0 ${w()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'output': {
-      // 上辺が右下がりに傾斜した台形（flowchart.js の output 形状）
-      const slant = () => Math.min(12, h() * 0.24);
-      const pts = () =>
-        `0,0 ${w()},${slant()} ${w()},${h()} 0,${h()}`;
-      return (
-        <polygon
-          points={pts()}
-          fill={fill()}
-          stroke={stroke()}
-          stroke-width={sw()}
-          stroke-linejoin="round"
-        />
-      );
-    }
-
-    case 'subroutine': {
-      // 左右に内側の縦線が入った二重枠矩形
-      const inset = 10;
-      return (
-        <g>
-          <rect
-            x={0}
-            y={0}
-            width={w()}
-            height={h()}
-            rx={2}
-            ry={2}
-            fill={fill()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={inset}
-            y1={0}
-            x2={inset}
-            y2={h()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={w() - inset}
-            y1={0}
-            x2={w() - inset}
-            y2={h()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-        </g>
-      );
-    }
-
-    case 'parallel': {
-      // 上下に内側の横線が入った並列処理矩形
-      const inset = 7;
-      return (
-        <g>
-          <rect
-            x={0}
-            y={0}
-            width={w()}
-            height={h()}
-            rx={2}
-            ry={2}
-            fill={fill()}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={0}
-            y1={inset}
-            x2={w()}
-            y2={inset}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-          <line
-            x1={0}
-            y1={h() - inset}
-            x2={w()}
-            y2={h() - inset}
-            stroke={stroke()}
-            stroke-width={sw()}
-          />
-        </g>
-      );
-    }
-
-    case 'operation':
-    default: {
-      // 標準の角丸長方形
-      return (
+  return (
+    <Switch
+      fallback={
         <rect
           x={0}
           y={0}
@@ -255,10 +101,115 @@ function NodeShape(props: NodeShapeProps): JSX.Element {
           stroke={stroke()}
           stroke-width={sw()}
         />
-      );
-    }
-  }
+      }
+    >
+      <Match when={props.node.kind === 'start' || props.node.kind === 'end'}>
+        <rect
+          x={0}
+          y={0}
+          width={w()}
+          height={h()}
+          rx={Math.min(h() / 2, 24)}
+          ry={Math.min(h() / 2, 24)}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'condition'}>
+        <polygon
+          points={`${w() / 2},0 ${w()},${h() / 2} ${w() / 2},${h()} 0,${h() / 2}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'inputoutput'}>
+        <polygon
+          points={`${Math.min(18, w() * 0.16)},0 ${w()},0 ${w() - Math.min(18, w() * 0.16)},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'input'}>
+        <polygon
+          points={`0,${Math.min(12, h() * 0.24)} ${w()},0 ${w()},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'output'}>
+        <polygon
+          points={`0,0 ${w()},${Math.min(12, h() * 0.24)} ${w()},${h()} 0,${h()}`}
+          fill={fill()}
+          stroke={stroke()}
+          stroke-width={sw()}
+          stroke-linejoin="round"
+        />
+      </Match>
+
+      <Match when={props.node.kind === 'subroutine'}>
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line x1={10} y1={0} x2={10} y2={h()} stroke={stroke()} stroke-width={sw()} />
+          <line
+            x1={w() - 10}
+            y1={0}
+            x2={w() - 10}
+            y2={h()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      </Match>
+
+      <Match when={props.node.kind === 'parallel'}>
+        <g>
+          <rect
+            x={0}
+            y={0}
+            width={w()}
+            height={h()}
+            rx={2}
+            ry={2}
+            fill={fill()}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+          <line x1={0} y1={7} x2={w()} y2={7} stroke={stroke()} stroke-width={sw()} />
+          <line
+            x1={0}
+            y1={h() - 7}
+            x2={w()}
+            y2={h() - 7}
+            stroke={stroke()}
+            stroke-width={sw()}
+          />
+        </g>
+      </Match>
+    </Switch>
+  );
 }
+
 interface MultilineLabelProps {
   text: string;
   width: number;
@@ -359,9 +310,6 @@ function FlowchartNodeItem(props: FlowchartNodeItemProps): JSX.Element {
     </g>
   );
 }
-
-
-
 function pointsToSvgString(points: Point[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
@@ -422,21 +370,9 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
   const fontFamily = () =>
     props.fontFamily ?? 'system-ui, -apple-system, sans-serif';
 
-// 2) FlowchartSvg コンポーネント内の layout メモを純粋な計算にし、createEffect で通知する
-
-  const parsedResult = createMemo(() =>
-    parseDiagram(props.code, props.format ?? 'auto')
-  );
-
-  createEffect(
-    () => parsedResult().resolvedFormat,
-    (fmt) => {
-      props.onFormatDetected?.(fmt);
-    }
-  );
-
   const layout = createMemo(() => {
-    return computeFlowchartLayout(parsedResult().diagram, {
+    const { diagram } = parseDiagram(props.code, props.format ?? 'auto');
+    return computeFlowchartLayout(diagram, {
       ...props.layoutOptions,
       fontSize: fontSize(),
       lineHeight: lineHeight(),
@@ -444,7 +380,6 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
     });
   });
 
-  // 使用されている全ストローク色（デフォルト + @> 強調色）を収集してマーカーを生成
   const markerEntries = createMemo(() => {
     const colors = new Set<string>([defaultLineColor()]);
     for (const edge of layout().edges) {
@@ -468,7 +403,6 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
 
   const getMarkerIdForColor = (color: string) =>
     markerIdByColor().get(color) ?? `${baseMarkerId}-0`;
-
   return (
     <svg
       class={props.class}
@@ -480,10 +414,10 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
       style={{ 'max-width': '100%', height: 'auto', display: 'block' }}
     >
       <defs>
-        <For each={markerEntries()}>
+        <For each={markerEntries()} keyed={(entry) => entry.id}>
           {(entry) => (
             <marker
-              id={entry.id}
+              id={entry().id}
               viewBox="0 0 10 10"
               refX="8.5"
               refY="5"
@@ -491,17 +425,17 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={entry.color} />
+              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={entry().color} />
             </marker>
           )}
         </For>
       </defs>
 
       <g class="flowchart-edges">
-        <For each={layout().edges}>
+        <For each={layout().edges} keyed={(edge) => edge.key}>
           {(edge) => (
             <FlowchartEdgeItem
-              edge={edge}
+              edge={edge()}
               getMarkerIdForColor={getMarkerIdForColor}
               defaultLineColor={defaultLineColor()}
               defaultLineWidth={defaultLineWidth()}
@@ -513,10 +447,10 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
       </g>
 
       <g class="flowchart-nodes">
-        <For each={layout().nodes}>
+        <For each={layout().nodes} keyed={(node) => node.id}>
           {(node) => (
             <FlowchartNodeItem
-              node={node}
+              node={node()}
               flowstates={props.flowstates}
               fontSize={fontSize()}
               lineHeight={lineHeight()}
@@ -529,4 +463,3 @@ export function FlowchartSvg(props: FlowchartSvgProps): JSX.Element {
     </svg>
   );
 }
-
